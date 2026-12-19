@@ -98,3 +98,18 @@ pub fn level_text_sv(pm25: Option<u16>) -> &'static str {
 pub fn ratio_from_pm25(pm25: u16) -> f32 {
     pm25.min(PM25_SCALE_MAX_UGM3) as f32 / PM25_SCALE_MAX_UGM3 as f32
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn worst_band_wins_at_every_boundary() {
+        for (a, b) in [(5, 10), (15, 25), (50, 90), (90, 180), (140, 280)] {
+            assert!(band_from_pm25(a) == band_from_pm10(b));
+            assert!(band_from_pm25(a + 1) > band_from_pm25(a));
+            assert!(band_from_pm10(b + 1) > band_from_pm10(b));
+            assert!(band_from_pm25(aqi_pm25_equiv(a, b + 1)) == band_from_pm10(b + 1));
+            assert_eq!(aqi_pm25_equiv(a + 1, b), a + 1);
+        }
+    }
+}

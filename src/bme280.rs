@@ -59,3 +59,15 @@ fn float_to_u32(value: f32) -> u32 {
         (value + 0.5) as u32
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn readings_round_to_display_precision() {
+        assert_eq!(float_to_i16_tenths(-1.25), -13);
+        assert_eq!(float_to_i16_tenths(1.25), 13);
+        assert_eq!(float_to_u16_tenths(45.75), 458);
+        assert_eq!(float_to_u32(101324.5), 101325);
+    }
+}

@@ -3,12 +3,7 @@
 
 use core::cell::RefCell;
 
-mod air_quality;
-mod bme280;
-mod display;
 mod logger;
-mod pm_rolling;
-mod pms5003;
 
 use ::bme280::i2c::BME280;
 use embedded_hal_bus::{i2c::RefCellDevice, spi::ExclusiveDevice};
@@ -21,7 +16,8 @@ use esp_hal::{
     spi::master::{Config as SpiConfig, Spi},
     spi::Mode as HalSpiMode,
     time::{Duration, Instant, Rate},
-    uart::{Config as UartConfig, RxError, Uart},
+    timer::timg::{MwdtStage, TimerGroup},
+    uart::{Config as UartConfig, TxError, Uart},
 };
 use mipidsi::{
     interface::SpiInterface,
@@ -31,21 +27,43 @@ use mipidsi::{
 };
 use panic_halt as _;
 
-use crate::{
+use env_mon_pms5003::pms5003::Startup;
+use env_mon_pms5003::{
     air_quality::aqi_pm25_equiv,
     bme280::{detect_bme_address, BmeReading},
-    display::{clear_tft, render_tft, DisplayCache},
+    display::{render_tft, DisplayCache},
     pm_rolling::Pm24hRollingAverage,
-    pms5003::{send_pms_command, PmsParser, PMS_ACTIVE_MODE_CMD, PMS_WAKE_CMD},
+    pms_parser::PmsParser,
 };
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
 // ===== Timing =====
 const BME_MEASURE_INTERVAL: Duration = Duration::from_secs(5);
-const DISPLAY_REFRESH_INTERVAL: Duration = Duration::from_millis(250);
+const DISPLAY_REFRESH_INTERVAL: Duration = Duration::from_millis(50);
 const DISPLAY_FORCE_REFRESH_INTERVAL: Duration = Duration::from_secs(60);
 const PMS_STALE_TIMEOUT: Duration = Duration::from_secs(30);
+
+const BME_STALE_TIMEOUT: Duration = Duration::from_secs(30);
+const RETRY: Duration = Duration::from_secs(60);
+
+#[derive(Default, Debug)]
+struct Diagnostics {
+    rejected: u32,
+    uart_errors: u32,
+    bme_errors: u32,
+    draw_errors: u32,
+    restarts: u32,
+}
+
+fn write_all(uart: &mut Uart<'_, esp_hal::Blocking>, buf: &[u8]) -> Result<(), TxError> {
+    let mut written = 0;
+    while written < buf.len() {
+        written += uart.write(&buf[written..])?;
+    }
+    uart.flush()?;
+    Ok(())
+}
 
 #[main]
 fn main() -> ! {
@@ -91,224 +109,240 @@ fn main() -> ! {
         .with_mosi(tft_mosi);
 
     let tft_cs = Output::new(tft_cs, Level::High, OutputConfig::default());
-    let tft_rst = Output::new(tft_rst, Level::High, OutputConfig::default());
+    let mut tft_rst = Output::new(tft_rst, Level::High, OutputConfig::default());
     let tft_dc = Output::new(tft_dc, Level::Low, OutputConfig::default());
     let _tft_led = Output::new(tft_led, Level::High, OutputConfig::default());
 
     let tft_spi =
         ExclusiveDevice::new_no_delay(spi_bus, tft_cs).expect("Failed to create SPI device");
     let mut tft_buf = [0u8; 2048];
-    let tft_di = SpiInterface::new(tft_spi, tft_dc, &mut tft_buf);
+    let mut tft_di = SpiInterface::new(tft_spi, tft_dc, &mut tft_buf);
 
-    let mut tft = match Builder::new(ILI9341Rgb565, tft_di)
-        .reset_pin(tft_rst)
-        .display_size(240, 320)
-        .orientation(
-            Orientation::new()
-                .rotate(Rotation::Deg180)
-                .flip_horizontal(),
-        )
-        .color_order(ColorOrder::Bgr)
-        .init(&mut delay)
-    {
-        Ok(display) => {
-            log::info!("2.8in TFT initialized (ILI9341)");
-            Some(display)
-        }
-        Err(err) => {
-            log::warn!("2.8in TFT init failed: {:?}", err);
-            None
-        }
-    };
-
-    // ===== Sensor startup =====
-    log::info!("PMS5003 reader started");
-    log::info!("PMS UART: UART1 @9600");
-
-    let wake_ok = send_pms_command(&mut pms_uart, &mut delay, &PMS_WAKE_CMD, "wake");
-    delay.delay_millis(1500);
-    let active_ok = send_pms_command(
-        &mut pms_uart,
-        &mut delay,
-        &PMS_ACTIVE_MODE_CMD,
-        "active mode",
-    );
-    if !wake_ok || !active_ok {
-        log::warn!("Continuing without confirmed PMS mode setup");
-    }
-    delay.delay_millis(200);
-
-    let mut i2c_probe = RefCellDevice::new(&i2c_bus);
-    let bme_address = match detect_bme_address(&mut i2c_probe) {
-        Some(address) => {
-            log::info!("BME280 detected at 0x{:02X} (chip id 0x60)", address);
-            Some(address)
-        }
-        None => {
-            log::warn!("BME280 not detected on 0x76/0x77.");
-            None
-        }
-    };
-
-    let mut bme = bme_address.map(|address| BME280::new(RefCellDevice::new(&i2c_bus), address));
-
-    let mut latest_bme = None;
-    if let Some(sensor) = bme.as_mut() {
-        if sensor.init(&mut delay).is_ok() {
-            if let Ok(measurements) = sensor.measure(&mut delay) {
-                latest_bme = Some(BmeReading::from_measurements(&measurements));
+    let mut attempts = 0;
+    let mut tft = loop {
+        attempts += 1;
+        match Builder::new(ILI9341Rgb565, &mut tft_di)
+            .reset_pin(&mut tft_rst)
+            .display_size(240, 320)
+            .orientation(
+                Orientation::new()
+                    .rotate(Rotation::Deg180)
+                    .flip_horizontal(),
+            )
+            .color_order(ColorOrder::Bgr)
+            .init(&mut delay)
+        {
+            Ok(display) => {
+                log::info!("2.8in TFT initialized (ILI9341)");
+                break Some(display);
             }
-        } else {
-            log::warn!("BME280 init failed");
-        }
-    }
-
-    let mut display_cache = DisplayCache::new();
-    if let Some(display) = tft.as_mut() {
-        clear_tft(display);
-        render_tft(display, &mut display_cache, None, None, latest_bme);
-    }
-
-    log::info!("Waiting for valid PMS5003 frames...");
-
-    // ===== Loop state =====
-    let mut rx_buf = [0u8; 64];
-    let mut pms_parser = PmsParser::new();
-    let mut no_data_polls = 0u16;
-
-    let mut latest_pms = None;
-    let mut latest_aqi_pm = None;
-    let mut pm_24h_avg = Pm24hRollingAverage::new();
-    let mut last_bme_measure = Instant::now() - BME_MEASURE_INTERVAL;
-    let mut last_display_refresh = Instant::now() - DISPLAY_REFRESH_INTERVAL;
-    let mut last_full_refresh = Instant::now();
-    let mut last_pms_frame: Option<Instant> = None;
-    let mut display_dirty = true;
-
-    // ===== Main loop =====
-    loop {
-        // Poll PMS5003
-        match pms_uart.read_buffered(&mut rx_buf) {
-            Ok(0) => {
-                no_data_polls = no_data_polls.saturating_add(1);
-                if no_data_polls >= 1000 {
-                    log::warn!("No UART bytes for ~5s. Check PMS TX, GND, and pin mapping.");
-                    no_data_polls = 0;
+            Err(err) => {
+                log::warn!("2.8in TFT init failed: {:?}", err);
+                if attempts >= 3 {
+                    break None;
                 }
+                delay.delay_millis(200);
             }
-            Ok(count) => {
-                no_data_polls = 0;
-                if let Some(reading) = pms_parser.process_chunk(&rx_buf[..count]) {
-                    let avg = pm_24h_avg.update(
+        }
+    };
+
+    let mut watchdog = TimerGroup::new(peripherals.TIMG0).wdt;
+    watchdog.set_timeout(MwdtStage::Stage0, Duration::from_secs(15));
+    watchdog.enable();
+
+    #[cfg(feature = "graphics-bench")]
+    if let Some(display) = tft.as_mut() {
+        let mut bench_cache = DisplayCache::new();
+        for (case, pm, temp) in [
+            ("initial", 0, 220),
+            ("text", 0, 221),
+            ("needle", 45, 221),
+            ("needle", 90, 221),
+            ("needle", 130, 221),
+            ("text", 130, 222),
+            ("refresh", 130, 222),
+            ("idle", 130, 222),
+        ] {
+            if case == "refresh" {
+                bench_cache.reset_dynamic();
+            }
+            let start = Instant::now();
+            let ok = render_tft(
+                display,
+                &mut bench_cache,
+                None,
+                Some(pm),
+                Some(BmeReading {
+                    temperature_c_x10: temp,
+                    humidity_pct_x10: 450,
+                    pressure_pa: 101325,
+                }),
+                1,
+            );
+            let elapsed = start.elapsed().as_micros();
+            log::info!("BENCH {} {} us ok={}", case, elapsed, ok);
+            watchdog.feed();
+        }
+    }
+    let mut startup = Startup::default();
+    let mut last_pms_attempt = Instant::now();
+    let mut cache = DisplayCache::animated();
+    let mut coverage = 0;
+    let mut stats = Diagnostics::default();
+    let mut rx = [0; 64];
+    let mut parser = PmsParser::new();
+    let mut latest_pms = None;
+    let mut aqi = None;
+    let mut history = Pm24hRollingAverage::default();
+    let mut last_refresh = Instant::now();
+    let mut last_report = Instant::now();
+    let mut last_frame: Option<Instant> = None;
+    let mut dirty = true;
+    let mut poll_bme = climate_monitor(&i2c_bus);
+    loop {
+        match pms_uart.read_buffered(&mut rx) {
+            Ok(n) => {
+                let now = Instant::now();
+                let minute = now.duration_since_epoch().as_secs() / 60;
+                let bad = parser.process_chunk(&rx[..n], |reading| {
+                    let avg = history.update(
                         reading.pm1_0_atm,
                         reading.pm2_5_atm,
                         reading.pm10_atm,
-                        Instant::now(),
+                        minute,
                     );
+                    coverage = avg.minutes;
                     latest_pms = Some(reading);
-                    last_pms_frame = Some(Instant::now());
-                    let aqi_pm = aqi_pm25_equiv(avg.pm2_5, avg.pm10);
-                    latest_aqi_pm = Some(aqi_pm);
-                    display_dirty = true;
+                    last_frame = Some(now);
+                    aqi = Some(aqi_pm25_equiv(avg.pm2_5, avg.pm10));
+                    dirty = true;
                     log::info!(
-                        "ATM ug/m3 (24h glidande): PM1.0={} PM2.5={} PM10={}",
-                        avg.pm1_0,
-                        avg.pm2_5,
-                        avg.pm10
-                    );
-                    log::info!("AQI PM-underlag (24h PM2.5-ekvivalent): {}", aqi_pm);
-                    log::info!(
-                        "ATM ug/m3 (rå): PM1.0={} PM2.5={} PM10={}",
+                        "ATM PM1/2.5/10 raw={}/{}/{} mean={}/{}/{} ({}/1440 min) CF1={}/{}/{}",
                         reading.pm1_0_atm,
                         reading.pm2_5_atm,
-                        reading.pm10_atm
-                    );
-                    log::info!(
-                        "CF1 ug/m3: PM1.0={} PM2.5={} PM10={}",
+                        reading.pm10_atm,
+                        avg.pm1_0,
+                        avg.pm2_5,
+                        avg.pm10,
+                        coverage,
                         reading.pm1_0_cf1,
                         reading.pm2_5_cf1,
                         reading.pm10_cf1
                     );
-                }
+                });
+                stats.rejected = stats.rejected.saturating_add(bad);
             }
             Err(err) => {
-                no_data_polls = 0;
-                match err {
-                    RxError::FifoOverflowed => log::warn!("UART RX FIFO overflow"),
-                    RxError::GlitchOccurred => log::warn!("UART RX glitch detected"),
-                    RxError::FrameFormatViolated => log::warn!("UART RX framing error"),
-                    RxError::ParityMismatch => log::warn!("UART RX parity error"),
-                    _ => log::warn!("UART RX error"),
-                }
+                parser = PmsParser::new();
+                stats.uart_errors = stats.uart_errors.saturating_add(1);
+                log::warn!("UART RX error: {:?}", err);
             }
         }
 
-        // Poll BME280
-        if last_bme_measure.elapsed() >= BME_MEASURE_INTERVAL {
-            last_bme_measure = Instant::now();
+        if last_frame.is_some_and(|t| t.elapsed() >= PMS_STALE_TIMEOUT) {
+            latest_pms = None;
+            aqi = None;
+            coverage = 0;
+            last_frame = None;
+            dirty = true;
+            log::warn!("PMS5003 stale");
+        }
+        if startup.finished() && last_frame.is_none() && last_pms_attempt.elapsed() >= RETRY {
+            parser = PmsParser::new();
+            startup = Startup::default();
+            stats.restarts = stats.restarts.saturating_add(1);
+            last_pms_attempt = Instant::now();
+        }
+
+        if let Some(command) = startup.due(Instant::now().duration_since_epoch().as_millis()) {
+            let result = write_all(&mut pms_uart, command);
+            startup.record(
+                Instant::now().duration_since_epoch().as_millis(),
+                result.is_ok(),
+            );
+            if let Err(err) = result {
+                log::warn!("PMS command 0x{:02X} failed: {:?}", command[2], err);
+            } else {
+                log::info!("PMS command 0x{:02X} sent", command[2]);
+            }
+        }
+
+        let (latest_bme, climate_changed) = poll_bme(&mut delay, &mut stats);
+        dirty |= climate_changed;
+        if last_report.elapsed() >= DISPLAY_FORCE_REFRESH_INTERVAL {
+            log::info!(
+                "uptime={}s {:?}",
+                Instant::now().duration_since_epoch().as_secs(),
+                stats
+            );
+            cache.reset_dynamic();
+            last_report = Instant::now();
+            dirty = true;
+        }
+        if (dirty || cache.is_animating()) && last_refresh.elapsed() >= DISPLAY_REFRESH_INTERVAL {
+            last_refresh = Instant::now();
+            if let Some(display) = tft.as_mut() {
+                dirty = !render_tft(display, &mut cache, latest_pms, aqi, latest_bme, coverage);
+                if dirty {
+                    stats.draw_errors = stats.draw_errors.saturating_add(1);
+                    log::warn!("Display redraw failed");
+                }
+            }
+        }
+        watchdog.feed();
+        delay.delay_millis(5);
+    }
+}
+
+fn climate_monitor<I: embedded_hal::i2c::I2c>(
+    i2c_bus: &RefCell<I>,
+) -> impl FnMut(&mut Delay, &mut Diagnostics) -> (Option<BmeReading>, bool) + '_ {
+    let mut bme = None;
+    let mut last_probe: Option<Instant> = None;
+    let mut last_measure: Option<Instant> = None;
+    let mut last_bme_ok: Option<Instant> = None;
+    let mut latest_bme = None;
+    move |delay: &mut Delay, stats: &mut Diagnostics| {
+        let mut dirty = false;
+        if bme.is_none() && last_probe.is_none_or(|t| t.elapsed() >= RETRY) {
+            last_probe = Some(Instant::now());
+            bme = detect_bme_address(&mut RefCellDevice::new(i2c_bus)).and_then(|address| {
+                let mut sensor = BME280::new(RefCellDevice::new(i2c_bus), address);
+                sensor.init(delay).ok().map(|_| sensor)
+            });
+            if bme.is_none() {
+                log::warn!("BME280 offline");
+            }
+        }
+        if last_measure.is_none_or(|t| t.elapsed() >= BME_MEASURE_INTERVAL) {
             if let Some(sensor) = bme.as_mut() {
-                match sensor.measure(&mut delay) {
-                    Ok(measurements) => {
-                        let reading = BmeReading::from_measurements(&measurements);
-                        latest_bme = Some(reading);
-                        display_dirty = true;
-                        let temp_sign = if reading.temperature_c_x10 < 0 {
-                            "-"
-                        } else {
-                            ""
-                        };
-                        let temp_abs = reading.temperature_c_x10.unsigned_abs();
+                last_measure = Some(Instant::now());
+                match sensor.measure(delay) {
+                    Ok(m) => {
+                        last_bme_ok = Some(Instant::now());
+                        latest_bme = Some(BmeReading::from_measurements(&m));
+                        dirty = true;
                         log::info!(
-                            "BME: T={}{}.{:01}C RH={}.{:01}% P={}Pa",
-                            temp_sign,
-                            temp_abs / 10,
-                            temp_abs % 10,
-                            reading.humidity_pct_x10 / 10,
-                            reading.humidity_pct_x10 % 10,
-                            reading.pressure_pa
+                            "BME: T={:.1}C RH={:.1}% P={}Pa",
+                            m.temperature,
+                            m.humidity,
+                            m.pressure
                         );
                     }
                     Err(_) => {
+                        stats.bme_errors = stats.bme_errors.saturating_add(1);
+                        bme = None;
                         log::warn!("BME280 measure failed");
                     }
                 }
             }
         }
-
-        // Clear stale PMS data if sensor has been silent for too long
-        if let Some(t) = last_pms_frame {
-            if t.elapsed() >= PMS_STALE_TIMEOUT {
-                latest_pms = None;
-                latest_aqi_pm = None;
-                last_pms_frame = None;
-                display_dirty = true;
-                log::warn!("PMS5003 silent for 30s — clearing stale readings");
-            }
+        if last_bme_ok.is_some_and(|t| t.elapsed() >= BME_STALE_TIMEOUT) {
+            latest_bme = None;
+            last_bme_ok = None;
+            dirty = true;
         }
 
-        // Periodic forced field refresh — recovers from silent draw failures without
-        // a full screen clear. Resets text caches so all fields are redrawn next render.
-        if last_full_refresh.elapsed() >= DISPLAY_FORCE_REFRESH_INTERVAL {
-            display_cache.reset_dynamic();
-            last_full_refresh = Instant::now();
-            display_dirty = true;
-        }
-
-        // Refresh display
-        if display_dirty && last_display_refresh.elapsed() >= DISPLAY_REFRESH_INTERVAL {
-            last_display_refresh = Instant::now();
-            if let Some(display) = tft.as_mut() {
-                render_tft(
-                    display,
-                    &mut display_cache,
-                    latest_pms,
-                    latest_aqi_pm,
-                    latest_bme,
-                );
-                display_dirty = false;
-            }
-        }
-
-        delay.delay_millis(5);
+        (latest_bme, dirty)
     }
 }

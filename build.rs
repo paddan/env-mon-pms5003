@@ -1,4 +1,3 @@
 fn main() {
-    // Required linker script for esp-hal targets.
-    println!("cargo:rustc-link-arg=-Tlinkall.x");
+    println!("cargo:rustc-link-arg-bin=env-mon-pms5003=-Tlinkall.x");
 }

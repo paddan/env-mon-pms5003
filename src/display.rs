@@ -7,6 +7,7 @@ use embedded_graphics::{
 };
 use heapless::String;
 
+mod buffer;
 mod gauge;
 mod layout;
 mod text;
@@ -19,7 +20,9 @@ use layout::{
 };
 use text::{centered_status_text_pos, draw_text_aa, font_height, status_text_clear_rect};
 
-use crate::{air_quality::level_text_sv, bme280::BmeReading, pms5003::Pms5003Reading};
+use crate::{air_quality::level_text_sv, bme280::BmeReading};
+
+use crate::pms_parser::Pms5003Reading;
 
 pub type DisplayColor = Rgb565;
 
@@ -78,6 +81,7 @@ const STYLE_PARTICLE_VALUE: TextStyleCfg = TextStyleCfg {
 
 pub struct DisplayCache {
     static_layout_drawn: bool,
+    coverage: String<16>,
     temp: String<16>,
     hum: String<16>,
     pressure: String<16>,
@@ -91,12 +95,20 @@ pub struct DisplayCache {
     pm03: String<8>,
     pm05: String<8>,
     status_pm25: Option<u16>,
+    needle: Option<u16>,
+    animate: bool,
 }
 
+impl Default for DisplayCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 impl DisplayCache {
     pub fn new() -> Self {
         Self {
             static_layout_drawn: false,
+            coverage: String::new(),
             temp: String::new(),
             hum: String::new(),
             pressure: String::new(),
@@ -110,7 +122,19 @@ impl DisplayCache {
             pm03: String::new(),
             pm05: String::new(),
             status_pm25: None,
+            needle: None,
+            animate: false,
         }
+    }
+
+    pub fn animated() -> Self {
+        Self {
+            animate: true,
+            ..Self::new()
+        }
+    }
+    pub fn is_animating(&self) -> bool {
+        self.needle != self.status_pm25
     }
 
     /// Clears dynamic field caches without resetting the static layout flag.
@@ -118,6 +142,7 @@ impl DisplayCache {
     /// screen clear, recovering from silent draw failures without visual glitches.
     /// The gauge needle is left untouched (status_pm25 preserved).
     pub fn reset_dynamic(&mut self) {
+        self.coverage.clear();
         self.temp.clear();
         self.hum.clear();
         self.pressure.clear();
@@ -133,14 +158,38 @@ impl DisplayCache {
     }
 }
 
-pub fn clear_tft<D>(display: &mut D)
-where
-    D: DrawTarget<Color = DisplayColor>,
-{
-    clear_rect(
-        display,
-        Rectangle::new(Point::new(0, 0), display.bounding_box().size),
-    );
+// Track failed primitives even when the renderer discards their Result.
+struct Checked<'a, D>(&'a mut D, bool);
+impl<D: DrawTarget<Color = DisplayColor>> Dimensions for Checked<'_, D> {
+    fn bounding_box(&self) -> Rectangle {
+        self.0.bounding_box()
+    }
+}
+impl<D: DrawTarget<Color = DisplayColor>> DrawTarget for Checked<'_, D> {
+    type Color = DisplayColor;
+    type Error = D::Error;
+    fn draw_iter<I: IntoIterator<Item = Pixel<DisplayColor>>>(
+        &mut self,
+        pixels: I,
+    ) -> Result<(), Self::Error> {
+        let result = self.0.draw_iter(pixels);
+        self.1 |= result.is_err();
+        result
+    }
+    fn fill_solid(&mut self, area: &Rectangle, color: DisplayColor) -> Result<(), Self::Error> {
+        let result = self.0.fill_solid(area, color);
+        self.1 |= result.is_err();
+        result
+    }
+    fn fill_contiguous<I: IntoIterator<Item = DisplayColor>>(
+        &mut self,
+        area: &Rectangle,
+        colors: I,
+    ) -> Result<(), Self::Error> {
+        let result = self.0.fill_contiguous(area, colors);
+        self.1 |= result.is_err();
+        result
+    }
 }
 
 pub fn render_tft<D>(
@@ -149,15 +198,33 @@ pub fn render_tft<D>(
     pms: Option<Pms5003Reading>,
     aqi_pm: Option<u16>,
     bme: Option<BmeReading>,
-) where
+    minutes: u16,
+) -> bool
+where
     D: DrawTarget<Color = DisplayColor>,
 {
+    let display = &mut Checked(display, false);
     if !cache.static_layout_drawn {
         draw_static_layout(display);
         cache.static_layout_drawn = true;
     }
 
     draw_dynamic(display, cache, pms, aqi_pm, bme);
+    let mut label = String::<16>::new();
+    if minutes == 0 {
+        let _ = label.push_str("--");
+    } else {
+        let _ = write!(label, "{}h{:02}m", minutes / 60, minutes % 60);
+    }
+    update_field_if_changed(display, &mut cache.coverage, &label, layout::COVERAGE);
+    if display.1 {
+        *cache = DisplayCache {
+            animate: cache.animate,
+            ..DisplayCache::new()
+        };
+        return false;
+    }
+    true
 }
 
 fn draw_static_layout<D>(display: &mut D)
@@ -309,17 +376,26 @@ fn draw_dynamic<D>(
     let field_temp = climate_value_field(
         LABEL_TEMP.x,
         CLIMATE_TEMP_VALUE_CLEAR_W,
-        TextStyleCfg { font: STYLE_CLIMATE_TEMP_VALUE.font, color: t_color },
+        TextStyleCfg {
+            font: STYLE_CLIMATE_TEMP_VALUE.font,
+            color: t_color,
+        },
     );
     let field_pressure = climate_value_field(
         LABEL_PRESSURE.x,
         CLIMATE_PRESSURE_VALUE_CLEAR_W,
-        TextStyleCfg { font: STYLE_CLIMATE_PRESSURE_VALUE.font, color: p_color },
+        TextStyleCfg {
+            font: STYLE_CLIMATE_PRESSURE_VALUE.font,
+            color: p_color,
+        },
     );
     let field_hum = climate_value_field(
         LABEL_RH.x,
         CLIMATE_HUM_VALUE_CLEAR_W,
-        TextStyleCfg { font: STYLE_CLIMATE_HUM_VALUE.font, color: h_color },
+        TextStyleCfg {
+            font: STYLE_CLIMATE_HUM_VALUE.font,
+            color: h_color,
+        },
     );
 
     update_field_if_changed(display, &mut cache.temp, temp_text.as_str(), field_temp);
@@ -365,22 +441,14 @@ fn update_field_if_changed<D, const N: usize>(
         return;
     }
 
-    clear_rect(
+    buffered_text(
         display,
-        expand_rect(
-            Rectangle::new(
-                Point::new(field.clear_x, field.clear_y),
-                Size::new(field.clear_w, field.clear_h),
-            ),
-            0,
+        Rectangle::new(
+            Point::new(field.clear_x, field.clear_y),
+            Size::new(field.clear_w, field.clear_h),
         ),
-    );
-
-    draw_text_aa(
-        display,
         Point::new(field.x, field.y),
-        field.style.font,
-        field.style.color,
+        field.style,
         current,
     );
 
@@ -397,13 +465,150 @@ where
         .draw(display);
 }
 
-fn expand_rect(area: Rectangle, pad: i32) -> Rectangle {
-    let p = pad.max(0) as u32;
-    Rectangle::new(
-        Point::new(area.top_left.x - pad, area.top_left.y - pad),
-        Size::new(
-            area.size.width.saturating_add(p * 2),
-            area.size.height.saturating_add(p * 2),
-        ),
-    )
+fn buffered_text<D: DrawTarget<Color = DisplayColor>>(
+    display: &mut D,
+    area: Rectangle,
+    pos: Point,
+    style: TextStyleCfg,
+    text: &str,
+) {
+    let area = area.intersection(&display.bounding_box());
+    if area.size.height > 24 || area.size.width * area.size.height > 4800 {
+        clear_rect(display, area);
+        draw_text_aa(display, pos, style.font, style.color, text);
+        return;
+    }
+    let mut buffer = buffer::Buffer::<4800, 24>::new(area);
+    draw_text_aa(&mut buffer, pos, style.font, style.color, text);
+    buffer.send_all(display);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[derive(Default)]
+    struct Screen {
+        writes: usize,
+        fail: bool,
+    }
+    impl OriginDimensions for Screen {
+        fn size(&self) -> Size {
+            Size::new(240, 320)
+        }
+    }
+    impl DrawTarget for Screen {
+        type Color = DisplayColor;
+        type Error = ();
+        fn draw_iter<I: IntoIterator<Item = Pixel<DisplayColor>>>(
+            &mut self,
+            pixels: I,
+        ) -> Result<(), ()> {
+            self.writes += pixels.into_iter().count();
+            if self.fail {
+                Err(())
+            } else {
+                Ok(())
+            }
+        }
+    }
+    #[test]
+    fn failed_render_invalidates_cache_and_stale_values_clear() {
+        let mut screen = Screen {
+            fail: true,
+            ..Default::default()
+        };
+        let mut cache = DisplayCache::new();
+        let bme = Some(BmeReading {
+            temperature_c_x10: 221,
+            humidity_pct_x10: 500,
+            pressure_pa: 101325,
+        });
+        assert!(!render_tft(
+            &mut screen,
+            &mut cache,
+            None,
+            Some(12),
+            bme,
+            1440
+        ));
+        assert!(!cache.static_layout_drawn);
+        screen.fail = false;
+        assert!(render_tft(
+            &mut screen,
+            &mut cache,
+            None,
+            Some(12),
+            bme,
+            1440
+        ));
+        assert_eq!(cache.coverage.as_str(), "24h00m");
+        screen.writes = 0;
+        assert!(render_tft(
+            &mut screen,
+            &mut cache,
+            None,
+            Some(12),
+            bme,
+            1440
+        ));
+        assert_eq!(screen.writes, 0);
+        cache.reset_dynamic();
+        assert!(render_tft(&mut screen, &mut cache, None, None, None, 0));
+        assert_eq!(cache.status_text.as_str(), "INGEN DATA");
+        assert_eq!(cache.temp.as_str(), "--.- C");
+        assert_eq!(cache.coverage.as_str(), "--");
+        assert_eq!(cache.status_pm25, None);
+    }
+}
+
+#[cfg(test)]
+mod text_tests {
+    use super::*;
+    #[test]
+    fn buffered_fields_preserve_glyphs() {
+        for (field, label) in [
+            (FIELD_PM1, "12345"),
+            (FIELD_PM25, "---"),
+            (FIELD_PM10, "1234"),
+            (FIELD_PM03, "65535"),
+            (layout::COVERAGE, "24h00m"),
+            (
+                climate_value_field(
+                    LABEL_RH.x,
+                    CLIMATE_HUM_VALUE_CLEAR_W,
+                    STYLE_CLIMATE_HUM_VALUE,
+                ),
+                "100 %",
+            ),
+            (
+                climate_value_field(
+                    LABEL_TEMP.x,
+                    CLIMATE_TEMP_VALUE_CLEAR_W,
+                    STYLE_CLIMATE_TEMP_VALUE,
+                ),
+                "-12.3 C",
+            ),
+            (
+                climate_value_field(
+                    LABEL_PRESSURE.x,
+                    CLIMATE_PRESSURE_VALUE_CLEAR_W,
+                    STYLE_CLIMATE_PRESSURE_VALUE,
+                ),
+                "1013 hPa",
+            ),
+        ] {
+            let area = Rectangle::new(Point::new(0, field.y - 5), Size::new(240, 36));
+            let mut reference = buffer::Buffer::<8640, 36>::new(area);
+            let mut actual = buffer::Buffer::<8640, 36>::new(area);
+            draw_text_aa(
+                &mut reference,
+                Point::new(field.x, field.y),
+                field.style.font,
+                field.style.color,
+                label,
+            );
+            update_field_if_changed(&mut actual, &mut String::<16>::new(), label, field);
+            assert!(reference.pixels == actual.pixels, "clipped {label}");
+        }
+    }
 }

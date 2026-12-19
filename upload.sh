@@ -43,7 +43,8 @@ detect_serial_port() {
     return 0
   fi
 
-  ls -1t "${ports[@]}" 2>/dev/null | head -n1
+  printf 'Multiple serial ports. Select one with ./upload.sh PORT: %s\n' "${ports[@]}" >&2
+  return 1
 }
 
 if [[ -z "$PORT" ]]; then
@@ -54,12 +55,5 @@ if [[ -z "$PORT" ]]; then
   echo "Auto-detected USB serial port: $PORT"
 fi
 
-if [[ -f "$HOME/export-esp.sh" ]]; then
-  # Load ESP Rust environment if available.
-  # shellcheck disable=SC1090
-  source "$HOME/export-esp.sh"
-fi
-
-cargo build --release
-# espflash flash --chip "$CHIP" --port "$PORT" "$BIN"
+cargo build --release --locked
 espflash flash --monitor --chip "$CHIP" --port "$PORT" "$BIN"

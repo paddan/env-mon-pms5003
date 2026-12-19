@@ -1,14 +1,13 @@
 use embedded_graphics::{
-    geometry::AngleUnit,
     prelude::*,
-    primitives::{Arc, Circle, PrimitiveStyle},
+    primitives::{Circle, PrimitiveStyle, Rectangle},
 };
 use micromath::F32Ext;
 
 use crate::air_quality::ratio_from_pm25;
 
 use super::{
-    centered_status_text_pos, clear_rect, draw_text_aa, status_text_clear_rect, DisplayCache,
+    buffer::Buffer, buffered_text, centered_status_text_pos, status_text_clear_rect, DisplayCache,
     DisplayColor, TextStyleCfg, BG_COLOR, TEXT_WHITE,
 };
 
@@ -28,27 +27,19 @@ const GAUGE_BAND_OUTER_W: u32 = 18;
 const GAUGE_BAND_EDGE_W: u32 = 14;
 const GAUGE_BAND_FILL_W: u32 = 10;
 const GAUGE_BAND_HIGHLIGHT_W: u32 = 6;
-const GAUGE_GRADIENT_STEP_DEG_STATIC: f32 = 4.0;
-const GAUGE_GRADIENT_STEP_DEG_RESTORE: f32 = 3.0;
 const GAUGE_COLOR_BLEND_SPAN_DEG: f32 = 30.0;
 
 const GAUGE_REF_DIAMETER: i32 = 190;
 const GAUGE_POINTER_LENGTH_FACTOR: f32 = 1.15;
-const GAUGE_POINTER_MAX_EXTRA_R_BASE: i32 = 120;
-const GAUGE_RESTORE_SPAN_DEG: f32 = 7.0;
 const GAUGE_NEEDLE_INNER_R_BASE: i32 = 2;
 const GAUGE_NEEDLE_OUTER_R_BASE: i32 = 70;
 const GAUGE_NEEDLE_W_BASE: i32 = 4;
-const GAUGE_NEEDLE_CLEAR_W_BASE: i32 = 8;
 const GAUGE_NEEDLE_COLOR: DisplayColor = DisplayColor::new(24, 56, 24);
 const GAUGE_HUB_D_BASE: u32 = 10;
-const GAUGE_HUB_CLEAR_D_BASE: u32 = 12;
 const GAUGE_HUB_COLOR: DisplayColor = TEXT_WHITE;
 const GAUGE_ARROW_LEN_BASE: i32 = 11;
 const GAUGE_ARROW_HALF_W_BASE: i32 = 6;
 const GAUGE_ARROW_TIP_OFFSET_BASE: i32 = 3;
-const GAUGE_ARROW_CLEAR_PAD_BASE: i32 = 2;
-const GAUGE_NEEDLE_MIN_REDRAW_DEG: f32 = 1.0;
 
 const STYLE_STATUS_TEXT: TextStyleCfg = TextStyleCfg {
     font: super::FontToken::Medium,
@@ -93,12 +84,41 @@ pub(super) fn draw_gauge_scale<D>(display: &mut D)
 where
     D: DrawTarget<Color = DisplayColor>,
 {
-    draw_gauge_gradient_span(
-        display,
-        GAUGE_START_DEG,
-        GAUGE_TOTAL_SWEEP_DEG,
-        GAUGE_GRADIENT_STEP_DEG_STATIC,
-    );
+    // A single annulus pass replaces four full arc scans per gradient step.
+    let colors: [DisplayColor; 181] =
+        core::array::from_fn(|i| gauge_gradient_color(i as f32 / 180.0));
+    let radius = GAUGE_DIAMETER as i32 / 2;
+    let outer = radius + GAUGE_BAND_OUTER_W as i32 / 2;
+    let mut row = [BG_COLOR; 240];
+    for y in 0..=outer {
+        let mut start = None;
+        for x in -outer..=outer {
+            let r2 = x * x + y * y;
+            let inside = |width: u32| {
+                let half = width as i32 / 2;
+                r2 >= (radius - half).pow(2) && r2 < (radius + half).pow(2)
+            };
+            if inside(GAUGE_BAND_OUTER_W) {
+                let angle = F32Ext::atan2(y as f32, (-x) as f32).to_degrees();
+                let color = colors[round_to_i32(angle).clamp(0, 180) as usize];
+                let left = *start.get_or_insert(x);
+                row[(x - left) as usize] = if inside(GAUGE_BAND_HIGHLIGHT_W) {
+                    brighten(color, 4)
+                } else if inside(GAUGE_BAND_FILL_W) {
+                    color
+                } else if inside(GAUGE_BAND_EDGE_W) {
+                    darken(color, 5)
+                } else {
+                    darken(color, 8)
+                };
+            } else if let Some(left) = start.take() {
+                let n = (x - left) as usize;
+                let area =
+                    Rectangle::new(GAUGE_CENTER + Point::new(left, -y), Size::new(n as u32, 1));
+                let _ = display.fill_contiguous(&area, row[..n].iter().copied());
+            }
+        }
+    }
 }
 
 pub(super) fn update_status_if_changed<D>(
@@ -109,29 +129,9 @@ pub(super) fn update_status_if_changed<D>(
 ) where
     D: DrawTarget<Color = DisplayColor>,
 {
-    let text_changed = cache.status_text.as_str() != text;
-    let pm25_changed = cache.status_pm25 != pm25;
-    if !text_changed && !pm25_changed {
-        return;
-    }
-
-    let prev_angle = cache.status_pm25.map(|v| gauge_angle(ratio_from_pm25(v)));
-    let next_angle = pm25.map(|v| gauge_angle(ratio_from_pm25(v)));
-    let redraw_threshold = GAUGE_NEEDLE_MIN_REDRAW_DEG.max(0.0);
-    let should_redraw_needle = match (prev_angle, next_angle) {
-        (Some(prev), Some(next)) => (next - prev).abs() >= redraw_threshold,
-        (None, None) => false,
-        _ => true,
-    };
-
-    if should_redraw_needle {
-        if let Some(angle) = prev_angle {
-            erase_status_needle(display, angle);
-            restore_gauge_slice(display, angle);
-        }
-    }
-
-    if text_changed || should_redraw_needle {
+    let target = pm25.map(|v| v.min(crate::air_quality::PM25_SCALE_MAX_UGM3));
+    if cache.status_text.as_str() != text || cache.status_pm25 != target {
+        cache.status_pm25 = target;
         let value_style = TextStyleCfg {
             font: STYLE_STATUS_TEXT.font,
             color: pm25
@@ -139,78 +139,57 @@ pub(super) fn update_status_if_changed<D>(
                 .unwrap_or(TEXT_WHITE),
         };
         let font = value_style.font;
-        clear_rect(display, status_text_clear_rect(font, GAUGE_CENTER));
+
         let text_pos = centered_status_text_pos(font, text, GAUGE_CENTER);
-        draw_text_aa(display, text_pos, font, value_style.color, text);
+        buffered_text(
+            display,
+            status_text_clear_rect(font, GAUGE_CENTER),
+            text_pos,
+            value_style,
+            text,
+        );
         cache.status_text.clear();
         let _ = cache.status_text.push_str(text); // String<28> fits all level_text_sv strings (max 27 bytes)
     }
 
-    if should_redraw_needle {
-        if let Some(angle) = next_angle {
-            draw_status_needle(display, angle);
+    let next = match (cache.needle, target) {
+        (Some(old), Some(new)) if cache.animate => {
+            // Ease out over a handful of frames. Always advance at least one degree.
+            let step = old.abs_diff(new).div_ceil(3);
+            Some(if new >= old { old + step } else { old - step })
         }
-        cache.status_pm25 = pm25;
+        _ => target,
+    };
+    if cache.needle != next {
+        let angle = |v| gauge_angle(ratio_from_pm25(v));
+        redraw_needle(display, cache.needle.map(angle), next.map(angle));
+        cache.needle = next;
     }
 }
 
-fn draw_arc_band<D>(display: &mut D, start_deg: f32, sweep_deg: f32, color: DisplayColor)
-where
-    D: DrawTarget<Color = DisplayColor>,
-{
-    let outer = darken(color, 8);
-    let edge = darken(color, 5);
-    let fill = color;
-    let highlight = brighten(color, 4);
-
-    let arc = Arc::with_center(
-        GAUGE_CENTER,
-        GAUGE_DIAMETER,
-        start_deg.deg(),
-        sweep_deg.deg(),
-    );
-    let _ = arc
-        .into_styled(PrimitiveStyle::with_stroke(outer, GAUGE_BAND_OUTER_W))
-        .draw(display);
-
-    let arc = Arc::with_center(
-        GAUGE_CENTER,
-        GAUGE_DIAMETER,
-        start_deg.deg(),
-        sweep_deg.deg(),
-    );
-    let _ = arc
-        .into_styled(PrimitiveStyle::with_stroke(edge, GAUGE_BAND_EDGE_W))
-        .draw(display);
-
-    let arc = Arc::with_center(
-        GAUGE_CENTER,
-        GAUGE_DIAMETER,
-        start_deg.deg(),
-        sweep_deg.deg(),
-    );
-    let _ = arc
-        .into_styled(PrimitiveStyle::with_stroke(fill, GAUGE_BAND_FILL_W))
-        .draw(display);
-
-    let arc = Arc::with_center(
-        GAUGE_CENTER,
-        GAUGE_DIAMETER,
-        start_deg.deg(),
-        sweep_deg.deg(),
-    );
-    let _ = arc
-        .into_styled(PrimitiveStyle::with_stroke(
-            highlight,
-            GAUGE_BAND_HIGHLIGHT_W,
-        ))
-        .draw(display);
+// The needle stays within the black centre. Erase its exact old footprint
+// in RAM, then composite the new needle before sending any changed rows.
+fn redraw_needle<D: DrawTarget<Color = DisplayColor>>(
+    display: &mut D,
+    prev: Option<f32>,
+    next: Option<f32>,
+) {
+    let area = Rectangle::new(GAUGE_CENTER - Point::new(86, 86), Size::new(173, 96));
+    let mut buf = Buffer::<{ 173 * 96 }, 96>::new(area);
+    if let Some(angle) = prev {
+        draw_status_needle(&mut buf, angle, true);
+    }
+    if let Some(angle) = next {
+        draw_status_needle(&mut buf, angle, false);
+    }
+    buf.flush(display);
 }
 
-fn draw_status_needle<D>(display: &mut D, angle_deg: f32)
+fn draw_status_needle<D>(display: &mut D, angle_deg: f32, erase: bool)
 where
     D: DrawTarget<Color = DisplayColor>,
 {
+    let color = if erase { BG_COLOR } else { GAUGE_NEEDLE_COLOR };
     let inner_r = gauge_scale_i32(GAUGE_NEEDLE_INNER_R_BASE);
     let outer_r = pointer_outer_radius(inner_r);
     let arrow_len = gauge_scale_i32(GAUGE_ARROW_LEN_BASE);
@@ -230,49 +209,18 @@ where
         display,
         start,
         shaft_end,
-        gauge_scale_i32_nonzero(GAUGE_NEEDLE_W_BASE) as f32,
-        GAUGE_NEEDLE_COLOR,
+        gauge_scale_i32_nonzero(GAUGE_NEEDLE_W_BASE),
+        color,
     );
-    fill_triangle_aa(display, tip, left, right, GAUGE_NEEDLE_COLOR);
+    fill_triangle_aa(display, tip, left, right, color);
 
     let _ = Circle::with_center(GAUGE_CENTER, gauge_scale_u32_nonzero(GAUGE_HUB_D_BASE))
-        .into_styled(PrimitiveStyle::with_fill(GAUGE_HUB_COLOR))
+        .into_styled(PrimitiveStyle::with_fill(if erase {
+            BG_COLOR
+        } else {
+            GAUGE_HUB_COLOR
+        }))
         .draw(display);
-}
-
-fn erase_status_needle<D>(display: &mut D, angle_deg: f32)
-where
-    D: DrawTarget<Color = DisplayColor>,
-{
-    let inner_r = gauge_scale_i32(GAUGE_NEEDLE_INNER_R_BASE);
-    let outer_r = pointer_outer_radius(inner_r);
-    let clear_pad = gauge_scale_i32_nonzero(GAUGE_ARROW_CLEAR_PAD_BASE);
-
-    let (start, _, tip, left, right) = needle_geometry(
-        angle_deg,
-        inner_r,
-        outer_r,
-        gauge_scale_i32(GAUGE_ARROW_LEN_BASE) + clear_pad,
-        gauge_scale_i32(GAUGE_ARROW_HALF_W_BASE) + clear_pad,
-        gauge_scale_i32(GAUGE_ARROW_TIP_OFFSET_BASE) + clear_pad,
-    );
-
-    draw_capsule_aa(
-        display,
-        start,
-        tip,
-        gauge_scale_i32_nonzero(GAUGE_NEEDLE_CLEAR_W_BASE) as f32,
-        BG_COLOR,
-    );
-
-    fill_triangle_aa(display, tip, left, right, BG_COLOR);
-
-    let _ = Circle::with_center(
-        GAUGE_CENTER,
-        gauge_scale_u32_nonzero(GAUGE_HUB_CLEAR_D_BASE),
-    )
-    .into_styled(PrimitiveStyle::with_fill(BG_COLOR))
-    .draw(display);
 }
 
 fn gauge_angle(ratio: f32) -> f32 {
@@ -298,60 +246,15 @@ fn pointer_outer_radius(inner_r: i32) -> i32 {
     let min_outer = inner_r + 1;
     let base_outer = gauge_scale_i32(GAUGE_NEEDLE_OUTER_R_BASE);
     let desired_outer = round_to_i32(base_outer as f32 * GAUGE_POINTER_LENGTH_FACTOR.max(0.1));
-    let max_outer = gauge_r + gauge_scale_i32(GAUGE_POINTER_MAX_EXTRA_R_BASE);
+    let max_outer = gauge_r - GAUGE_BAND_OUTER_W as i32 / 2 - GAUGE_ARROW_TIP_OFFSET_BASE - 2;
 
     desired_outer.clamp(min_outer, max_outer.max(min_outer))
 }
 
-fn restore_gauge_slice<D>(display: &mut D, angle_deg: f32)
-where
-    D: DrawTarget<Color = DisplayColor>,
-{
-    let dir = if GAUGE_TOTAL_SWEEP_DEG >= 0.0 {
-        1.0
-    } else {
-        -1.0
-    };
-    let sweep = GAUGE_RESTORE_SPAN_DEG * dir;
-    let start = angle_deg - (sweep * 0.5);
-    draw_gauge_gradient_span(display, start, sweep, GAUGE_GRADIENT_STEP_DEG_RESTORE);
-}
-
-fn angle_to_ratio(angle_deg: f32) -> f32 {
-    if GAUGE_TOTAL_SWEEP_DEG.abs() < f32::EPSILON {
-        0.0
-    } else {
-        ((angle_deg - GAUGE_START_DEG) / GAUGE_TOTAL_SWEEP_DEG).clamp(0.0, 1.0)
-    }
-}
-
-fn draw_gauge_gradient_span<D>(display: &mut D, start_deg: f32, sweep_deg: f32, step_deg: f32)
-where
-    D: DrawTarget<Color = DisplayColor>,
-{
-    let total_sweep = sweep_deg.abs();
-    if total_sweep <= f32::EPSILON {
-        return;
-    }
-
-    let dir = if sweep_deg >= 0.0 { 1.0 } else { -1.0 };
-    let step = step_deg.max(0.25);
-    let mut walked = 0.0f32;
-
-    while walked < total_sweep {
-        let chunk = (total_sweep - walked).min(step);
-        let chunk_start = start_deg + walked * dir;
-        let chunk_mid = chunk_start + (chunk * 0.5) * dir;
-        let color = gauge_gradient_color(angle_to_ratio(chunk_mid));
-        draw_arc_band(display, chunk_start, chunk * dir, color);
-        walked += chunk;
-    }
-}
-
 fn polar_point(center: Point, radius: i32, angle_deg: f32) -> Point {
     let rad = angle_deg * (core::f32::consts::PI / 180.0);
-    let x = center.x + round_to_i32((radius as f32) * rad.cos());
-    let y = center.y + round_to_i32((radius as f32) * rad.sin());
+    let x = center.x + round_to_i32((radius as f32) * F32Ext::cos(rad));
+    let y = center.y + round_to_i32((radius as f32) * F32Ext::sin(rad));
     Point::new(x, y)
 }
 
@@ -371,56 +274,41 @@ fn needle_geometry(
     (start, base, tip, left, right)
 }
 
-fn draw_capsule_aa<D>(display: &mut D, start: Point, end: Point, width: f32, color: DisplayColor)
+fn draw_capsule_aa<D>(display: &mut D, start: Point, end: Point, width: i32, color: DisplayColor)
 where
     D: DrawTarget<Color = DisplayColor>,
 {
-    let half_w = (width * 0.5).max(0.5);
-    let pad = round_to_i32(half_w + 1.0);
-    let min_x = start.x.min(end.x) - pad;
-    let max_x = start.x.max(end.x) + pad;
-    let min_y = start.y.min(end.y) - pad;
-    let max_y = start.y.max(end.y) + pad;
-
-    for y in min_y..=max_y {
-        for x in min_x..=max_x {
-            let alpha = capsule_alpha(x as f32 + 0.5, y as f32 + 0.5, start, end, half_w);
-            if alpha <= 0.0 {
+    // Twice-pixel coordinates keep half-pixel sample centres exact. Compare
+    // squared distances first so only the one-pixel fringe needs a square root.
+    let pad = width / 2 + 1;
+    let v = end - start;
+    let len2 = v.x * v.x + v.y * v.y;
+    let outer2 = (width + 1).pow(2);
+    let inner2 = (width - 1).pow(2);
+    for y in start.y.min(end.y) - pad..=start.y.max(end.y) + pad {
+        for x in start.x.min(end.x) - pad..=start.x.max(end.x) + pad {
+            let dx = 2 * (x - start.x) + 1;
+            let dy = 2 * (y - start.y) + 1;
+            let dot = dx * v.x + dy * v.y;
+            let (num, den) = if dot <= 0 {
+                (dx * dx + dy * dy, 1)
+            } else if dot >= 2 * len2 {
+                ((dx - 2 * v.x).pow(2) + (dy - 2 * v.y).pow(2), 1)
+            } else {
+                ((dx * v.y - dy * v.x).pow(2), len2)
+            };
+            if num >= outer2 * den {
                 continue;
             }
-
-            let a = round_to_i32((alpha * 255.0).clamp(0.0, 255.0)) as u8;
-            draw_pixel_safe(display, Point::new(x, y), scale_color(color, a));
+            let alpha = if num <= inner2 * den {
+                255
+            } else {
+                let dist = ((num as u32 * 4096) / den as u32).isqrt();
+                (((width + 1) as u32 * 64 - dist) * 255 / 128).min(255) as u8
+            };
+            draw_pixel_safe(display, Point::new(x, y), scale_color(color, alpha));
         }
     }
-}
-
-fn capsule_alpha(px: f32, py: f32, start: Point, end: Point, half_w: f32) -> f32 {
-    let dist = point_segment_distance(px, py, start, end);
-    (half_w + 0.5 - dist).clamp(0.0, 1.0)
-}
-
-fn point_segment_distance(px: f32, py: f32, start: Point, end: Point) -> f32 {
-    let ax = start.x as f32;
-    let ay = start.y as f32;
-    let bx = end.x as f32;
-    let by = end.y as f32;
-    let vx = bx - ax;
-    let vy = by - ay;
-    let len2 = vx * vx + vy * vy;
-
-    if len2 <= 0.0001 {
-        let dx = px - ax;
-        let dy = py - ay;
-        return (dx * dx + dy * dy).sqrt();
-    }
-
-    let t = (((px - ax) * vx + (py - ay) * vy) / len2).clamp(0.0, 1.0);
-    let cx = ax + t * vx;
-    let cy = ay + t * vy;
-    let dx = px - cx;
-    let dy = py - cy;
-    (dx * dx + dy * dy).sqrt()
 }
 
 fn fill_triangle_aa<D>(display: &mut D, a: Point, b: Point, c: Point, color: DisplayColor)
@@ -431,14 +319,14 @@ where
     let max_x = a.x.max(b.x).max(c.x);
     let min_y = a.y.min(b.y).min(c.y);
     let max_y = a.y.max(b.y).max(c.y);
-    let sample_offsets = [0.25_f32, 0.75_f32];
+    let sample_offsets = [1, 3];
 
     for y in min_y..=max_y {
         for x in min_x..=max_x {
             let mut covered = 0u8;
             for sy in sample_offsets {
                 for sx in sample_offsets {
-                    if point_in_triangle(x as f32 + sx, y as f32 + sy, a, b, c) {
+                    if point_in_triangle(4 * x + sx, 4 * y + sy, a, b, c) {
                         covered += 1;
                     }
                 }
@@ -454,21 +342,18 @@ where
     }
 }
 
-fn point_in_triangle(px: f32, py: f32, a: Point, b: Point, c: Point) -> bool {
+fn point_in_triangle(px: i32, py: i32, a: Point, b: Point, c: Point) -> bool {
     let w0 = edge_fn(b, c, px, py);
     let w1 = edge_fn(c, a, px, py);
     let w2 = edge_fn(a, b, px, py);
-    let has_neg = w0 < 0.0 || w1 < 0.0 || w2 < 0.0;
-    let has_pos = w0 > 0.0 || w1 > 0.0 || w2 > 0.0;
+    let has_neg = w0 < 0 || w1 < 0 || w2 < 0;
+    let has_pos = w0 > 0 || w1 > 0 || w2 > 0;
     !(has_neg && has_pos)
 }
 
-fn edge_fn(a: Point, b: Point, px: f32, py: f32) -> f32 {
-    let ax = a.x as f32;
-    let ay = a.y as f32;
-    let bx = b.x as f32;
-    let by = b.y as f32;
-    (px - ax) * (by - ay) - (py - ay) * (bx - ax)
+// Four subpixel samples per pixel on a quarter-pixel grid.
+fn edge_fn(a: Point, b: Point, px: i32, py: i32) -> i32 {
+    (px - 4 * a.x) * (b.y - a.y) - (py - 4 * a.y) * (b.x - a.x)
 }
 
 fn round_to_i32(v: f32) -> i32 {
@@ -575,4 +460,43 @@ fn brighten(color: DisplayColor, amount: u8) -> DisplayColor {
         color.g().saturating_add(g_amount).min(63),
         color.b().saturating_add(amount).min(31),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn sweep_and_disconnect_restore_every_scale_pixel() {
+        let area = Rectangle::new(Point::new(0, 40), Size::new(240, 130));
+        let mut screen = Buffer::<31200, 130>::new(area);
+        draw_gauge_scale(&mut screen);
+        let initial = screen.pixels;
+        let mut prev = None;
+        for deg in 180..=360 {
+            let next = Some(deg as f32);
+            redraw_needle(&mut screen, prev, next);
+            prev = next;
+        }
+        redraw_needle(&mut screen, prev, None);
+        assert!(screen.pixels == initial);
+    }
+    #[test]
+    fn animation_converges_and_stale_data_removes_needle_immediately() {
+        let mut screen =
+            Buffer::<48000, 200>::new(Rectangle::new(Point::zero(), Size::new(240, 200)));
+        let mut cache = DisplayCache::animated();
+        for target in [0, u16::MAX, 0, 45] {
+            for _ in 0..16 {
+                update_status_if_changed(&mut screen, &mut cache, "TEST", Some(target));
+                if !cache.is_animating() {
+                    break;
+                }
+            }
+            assert_eq!(cache.needle, Some(target.min(180)));
+        }
+        update_status_if_changed(&mut screen, &mut cache, "TEST", Some(160));
+        assert!(cache.is_animating());
+        update_status_if_changed(&mut screen, &mut cache, "INGEN DATA", None);
+        assert_eq!(cache.needle, None);
+    }
 }

@@ -146,3 +146,16 @@ pub(super) fn climate_value_field(x: i32, clear_w: u32, style: TextStyleCfg) -> 
 fn climate_value_y() -> i32 {
     LABEL_TEMP.y + font_height(STYLE_CLIMATE_LABEL.font) + CLIMATE_VALUE_GAP_Y
 }
+
+pub(super) const COVERAGE: FieldCfg = FieldCfg {
+    x: 3,
+    y: 45,
+    clear_x: 2,
+    clear_y: 44,
+    clear_w: 48,
+    clear_h: 15,
+    style: TextStyleCfg {
+        font: super::FontToken::Small,
+        color: super::TEXT_WHITE,
+    },
+};

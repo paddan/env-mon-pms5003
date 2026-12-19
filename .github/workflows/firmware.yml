@@ -1,0 +1,15 @@
+name: Firmware
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --component rustfmt,clippy --target riscv32imc-unknown-none-elf
+      - run: cargo fmt --check
+      - run: bash -n upload.sh
+      - run: cargo test --locked --lib --target x86_64-unknown-linux-gnu
+      - run: cargo clippy --locked --release -- -D warnings
+      - run: cargo build --locked --release

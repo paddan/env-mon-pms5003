@@ -163,8 +163,10 @@ If your PMS cable has no markings:
 
 - Continuously reads and validates PMS5003 frames.
 - Maintains a 24-hour rolling average of PM1.0 / PM2.5 / PM10 (one minute-bucket per minute, 1440 buckets max).
-- Samples BME280 every 5 seconds.
-- Redraws the TFT at most every 250 ms when data changes:
+- The upper-left time shows coverage (e.g. `3h42m` means 222 populated minute buckets). Each minute has equal weight, including the current one. Gaps are omitted. History starts empty after reset.
+- Samples BME280 every 5 seconds. Both sensors clear stale values after 30 seconds. Offline sensors retry at most once per minute.
+- After display initialization the main loop feeds a 15-second watchdog. A minute report logs uptime, rejected frames, UART, BME and drawing errors, and PMS restart attempts.
+- Redraws changed fields and animation steps at most every 50 ms. The status label updates immediately on render while the needle eases towards its target:
   - Semicircular EU AQI gauge driven by the 24 h PM2.5/PM10 average (worst band wins)
   - Air quality label in Swedish (see [EU AQI bands](#eu-aqi-bands) below)
   - PM1.0 / PM2.5 / PM10 (ATM, raw latest frame)
@@ -201,21 +203,39 @@ All on-screen labels are in **Swedish**.
 ## Toolchain setup (once)
 
 ```bash
-cargo +stable install espup --locked
-espup install
+rustup toolchain install stable --component rustfmt,clippy --target riscv32imc-unknown-none-elf
 cargo +stable install espflash --locked
 ```
 
 ## Build
 
 ```bash
-cargo build
+cargo build --locked --release
+```
+
+## Verification
+
+Run the library tests on your development machine. Cargo defaults to the board target.
+
+```bash
+cargo test --locked --lib --target "$(rustc -vV | sed -n 's/^host: //p')"
+cargo fmt --check
+cargo clippy --locked --release -- -D warnings
+bash -n upload.sh
 ```
 
 ## Flash and monitor
 
-Use the upload script for your serial port:
+With multiple serial ports, select one explicitly, e.g. `./upload.sh /dev/cu.usbmodem101`. With one detected port run
 
 ```bash
 ./upload.sh
 ```
+
+### Board checks
+
+Check startup with each sensor absent, then reconnect and allow a minute for recovery. Interrupt each data stream for 30 seconds and verify placeholders replace stale readings. Confirm the coverage label clears and the needle returns on recovery. Check for overlap and flicker during minute refreshes, then run without USB logging for 48 hours and check uptime after reconnecting.
+
+## Graphics timing
+
+Build with `cargo build --release --locked --features graphics-bench` and flash that binary directly with `espflash flash --monitor --chip esp32c3 --port PORT target/riscv32imc-unknown-none-elf/release/env-mon-pms5003`. Replace PORT with the serial device. The optional startup sequence draws synthetic values and logs elapsed microseconds including SPI transfers. It measures single needle jumps without animation. Run `./upload.sh` afterwards to restore the normal build. The needle uses approximately 33 KiB of temporary pixel storage. No full-screen buffer is allocated.

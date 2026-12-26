@@ -55,5 +55,10 @@ if [[ -z "$PORT" ]]; then
   echo "Auto-detected USB serial port: $PORT"
 fi
 
-cargo build --release --locked
+if [[ "${WIFI:-0}" == 1 ]]; then
+  cargo build --manifest-path wifi/Cargo.toml --release --locked
+  BIN="wifi/$BIN"
+else
+  cargo build --release --locked
+fi
 espflash flash --monitor --chip "$CHIP" --port "$PORT" "$BIN"

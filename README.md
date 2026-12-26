@@ -200,6 +200,78 @@ When PM2.5 drives the band the raw PM2.5 value positions the needle precisely. W
 
 All on-screen labels are in **Swedish**.
 
+## Home Assistant via MQTT
+
+The standard build runs offline. The Wi-Fi build uses the same polling loop and
+a separate Cargo manifest and lockfile so offline builds need no radio crates.
+Use a 2.4 GHz WPA2 network with DHCP and enable MQTT discovery in Home Assistant
+on the same broker (default prefix `homeassistant`).
+
+The ESP32-C3 has no Zigbee radio. If you already use Zigbee2MQTT, you can
+reuse its MQTT broker. If you use ZHA alone, configure a broker such as
+Mosquitto and connect the Home Assistant MQTT integration to it.
+
+### Configure Wi-Fi and MQTT locally
+
+Run the following from the repository root in Bash or Zsh. Enter the 2.4 GHz
+network name (SSID), its password, the broker's numeric IPv4 address and the
+monitor's MQTT credentials when prompted. Password input is hidden. The
+subshell keeps these settings local to this build and flash session.
+
+```bash
+(
+  set -e
+  ./scripts/fetch-mqtt-deps.sh
+  printf 'Wi-Fi network (SSID): '
+  IFS= read -r WIFI_SSID
+  printf 'Wi-Fi password: '
+  IFS= read -rs WIFI_PASSWORD
+  printf '\nMQTT broker IPv4 address: '
+  IFS= read -r MQTT_IP
+  printf 'MQTT username: '
+  IFS= read -r MQTT_USER
+  printf 'MQTT password: '
+  IFS= read -rs MQTT_PASSWORD
+  printf '\n'
+  export WIFI_SSID WIFI_PASSWORD MQTT_IP MQTT_USER MQTT_PASSWORD
+  export MQTT_PORT=1883
+  export MONITOR_NAME="Miljömonitor Förrådet"
+  WIFI=1 ./upload.sh
+)
+```
+
+Set `MONITOR_NAME` to a different display name for each monitor (default
+`Miljömonitor`). Use up to 64 UTF-8 bytes without double quotes, backslashes
+or control characters. The MAC address determines MQTT topics and unique IDs,
+so renaming a monitor preserves its existing entities and history. Home
+Assistant may keep a name you set manually. Reflashing resets the rolling
+average on the board.
+
+To build without flashing, replace the upload line with
+`cargo build --manifest-path wifi/Cargo.toml --release --locked`.
+For anonymous MQTT, omit both MQTT credential prompts and run
+`unset MQTT_USER MQTT_PASSWORD` immediately before building. Rebuild and
+flash again whenever the network or credentials change.
+
+**Keep passwords out of Git and shell history.** Enter them only at the
+prompts. Never paste them into source files, scripts, documentation or CI
+workflows. The firmware and Cargo build files contain credentials in plain
+text. Git ignores `target/` and `wifi/target/`. Never force-add these files
+or upload a configured binary to GitHub Releases. MQTT uses plain TCP without TLS.
+Use a trusted LAN and a dedicated account with publish access to the topics below.
+
+The node ID is `envmon-` followed by the station MAC in lowercase hex without
+separators. Each successful MQTT connection publishes 13 retained configs under
+`homeassistant/sensor/<node>/<key>/config`, followed by retained `online` on
+`env-mon/<node>/availability`. The broker publishes the retained `offline` Will
+on connection loss. Live state on `env-mon/<node>/state` is sent immediately
+and every 10 seconds at QoS 0 without retention. State expires after 30 seconds.
+
+Check the device in the MQTT integration for current and 24-hour PM values,
+particle counts, temperature, humidity, pressure, coverage and Swedish air
+quality. Stale readings become JSON `null`. Disconnect Wi-Fi to check that
+the display continues updating and that the entities recover on reconnection.
+
 ## Toolchain setup (once)
 
 ```bash

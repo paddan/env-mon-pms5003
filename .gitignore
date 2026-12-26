@@ -1,2 +1,10 @@
 /target
 .idea/
+/wifi/target
+
+# Local credentials and firmware exports
+.env
+.env.*
+*.password
+*.bin
+*.elf

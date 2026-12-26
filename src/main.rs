@@ -4,6 +4,8 @@
 use core::cell::RefCell;
 
 mod logger;
+#[cfg(wifi)]
+mod network;
 
 use ::bme280::i2c::BME280;
 use embedded_hal_bus::{i2c::RefCellDevice, spi::ExclusiveDevice};
@@ -146,7 +148,24 @@ fn main() -> ! {
         }
     };
 
-    let mut watchdog = TimerGroup::new(peripherals.TIMG0).wdt;
+    let timers = TimerGroup::new(peripherals.TIMG0);
+    #[cfg(wifi)]
+    let radio = {
+        use esp_hal::interrupt::software::SoftwareInterruptControl;
+        esp_alloc::heap_allocator!(size: 72 * 1024);
+        let interrupts = SoftwareInterruptControl::new(peripherals.SW_INTERRUPT);
+        esp_rtos::start(timers.timer0, interrupts.software_interrupt0);
+        esp_radio::init().ok()
+    };
+    #[cfg(wifi)]
+    let mut network = radio
+        .as_ref()
+        .and_then(|radio| network::Network::new(radio, peripherals.WIFI));
+    #[cfg(wifi)]
+    if network.is_none() {
+        log::warn!("Network initialization failed, continuing offline");
+    }
+    let mut watchdog = timers.wdt;
     watchdog.set_timeout(MwdtStage::Stage0, Duration::from_secs(15));
     watchdog.enable();
 
@@ -192,6 +211,8 @@ fn main() -> ! {
     let mut rx = [0; 64];
     let mut parser = PmsParser::new();
     let mut latest_pms = None;
+    #[cfg(wifi)]
+    let mut averages = None;
     let mut aqi = None;
     let mut history = Pm24hRollingAverage::default();
     let mut last_refresh = Instant::now();
@@ -229,6 +250,10 @@ fn main() -> ! {
                         reading.pm2_5_cf1,
                         reading.pm10_cf1
                     );
+                    #[cfg(wifi)]
+                    {
+                        averages = Some(avg);
+                    }
                 });
                 stats.rejected = stats.rejected.saturating_add(bad);
             }
@@ -269,6 +294,14 @@ fn main() -> ! {
 
         let (latest_bme, climate_changed) = poll_bme(&mut delay, &mut stats);
         dirty |= climate_changed;
+        #[cfg(wifi)]
+        if let Some(network) = network.as_mut() {
+            network.poll(env_mon_pms5003::mqtt_payload::Snapshot {
+                pms: latest_pms.as_ref(),
+                averages: averages.as_ref(),
+                climate: latest_bme.as_ref(),
+            });
+        }
         if last_report.elapsed() >= DISPLAY_FORCE_REFRESH_INTERVAL {
             log::info!(
                 "uptime={}s {:?}",

@@ -13,3 +13,9 @@ jobs:
       - run: cargo test --locked --lib --target x86_64-unknown-linux-gnu
       - run: cargo clippy --locked --release -- -D warnings
       - run: cargo build --locked --release
+      - run: ./scripts/fetch-mqtt-deps.sh
+      - run: cargo build --manifest-path wifi/Cargo.toml --locked --release
+        env:
+          WIFI_SSID: ci-network
+          WIFI_PASSWORD: ci-placeholder
+          MQTT_IP: 192.0.2.1

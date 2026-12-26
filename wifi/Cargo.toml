@@ -1,0 +1,34 @@
+[package]
+name = "env-mon-wifi"
+version = "0.1.0"
+edition = "2021"
+build = "../build.rs"
+publish = false
+
+[[bin]]
+name = "env-mon-pms5003"
+path = "../src/main.rs"
+test = false
+bench = false
+
+[features]
+graphics-bench = []
+
+[profile.release]
+opt-level = "s"
+
+[dependencies]
+env-mon-pms5003 = { path = ".." }
+bme280 = "0.5"
+embedded-hal = "1.0"
+embedded-hal-bus = "0.3"
+esp-bootloader-esp-idf = { version = "0.4", features = ["esp32c3"] }
+esp-println = { version = "0.16", features = ["esp32c3"] }
+log = "0.4"
+mipidsi = "0.10"
+panic-halt = "1.0"
+esp-hal = { version = "=1.0.0", features = ["esp32c3", "unstable"] }
+esp-radio = { version = "=0.17.0", features = ["esp32c3", "wifi", "smoltcp", "unstable"] }
+esp-rtos = { version = "=0.2.0", features = ["esp32c3", "esp-radio", "esp-alloc"] }
+esp-alloc = "0.9"
+smoltcp = { version = "0.12", default-features = false, features = ["alloc", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-dhcpv4"] }

@@ -29,6 +29,18 @@ PETG, 0,4 mm munstycke, 0,2 mm lager, fyra vägglinjer och 20 % fyllning. Delarn
 2. Ändra annars HoleX, HoleY, LcdThick, WindowW, WindowH eller WindowMargin i Luft72-XIAO.sc. Displayhålen tål cirka 0,6 mm fel åt varje håll med M2-skruv.
 3. Exportera och skriv ut Base, Front och XiaoClamp ur Luft72-XIAO.sc.
 
+## Ändra luftslitsarna
+
+Varje rad slitsar är en slits och ett mönster. Ändra antal, avstånd och slitsbredd med parametrarna nedan. Raden hålls centrerad.
+
+| Rad | Antal | Avstånd | Bredd |
+|:----|:------|:--------|:------|
+| Sensorns utblås | OutletCount | OutletPitch | OutletSlot |
+| Sensorns insug | InletCount | InletPitch | InletSlot |
+| Botten | FloorCount | FloorPitch | FloorSlot |
+| Klimatfackets sidor | BayCount | BayPitch | BaySlot |
+| Varmluft ut | WarmCount | WarmPitch | WarmSlot |
+
 ## Montering
 
 - **PMS5003:** etiketten framåt och luftöppningarna mot höger vägg, de små insugshålen nedåt. Ställ sensorn på de två klackarna och fäst den mot bakväggen med nanotejp. Täck inga lufthål. Metallhöljet är jordat och får inte röra andra ledare. Dra kabeln uppåt eller framåt, för det är knappt 8 mm till XIAO-kortet.

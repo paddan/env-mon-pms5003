@@ -13,6 +13,7 @@ Lådan är bara kontrollerad digitalt. Passform, luftflöde och temperatur är i
 | PMS5003 | 50 × 38 × 20,9, luftöppningarnas lägen | Plantowers datablad V2.3 |
 | XIAO ESP32C6 | 21 × 17,8 | Seeeds wiki |
 | XIAO: USB-kontaktens utstick, cirka 1,85 | uppskattat | Seeeds stiftbild |
+| XIAO: radiomodulens höjd över kortets undersida, 3 | antaget | mät, ändra ShieldH |
 | Displaykort | 82 × 51, hål 45 × 75, glaset 4 framför kortet | uppmätt |
 | Displayens bildyta | 60 × 46, 14 från överkanten och 8 från nederkanten | uppmätt |
 | Displayglasets längd | cirka 69 | uppskattat, mät före utskrift |
@@ -22,16 +23,16 @@ Lådan är bara kontrollerad digitalt. Passform, luftflöde och temperatur är i
 
 ## Utskrift
 
-PETG, 0,4 mm munstycke, 0,2 mm lager, fyra vägglinjer och 20 % fyllning. Filerna ligger rätt vända och behöver inget stöd. De längsta bryggorna är 3,4 mm. Stoppet framför XIAO-kortet sticker ut 2 mm.
+PETG, 0,4 mm munstycke, 0,2 mm lager, fyra vägglinjer och 20 % fyllning. Delarna ligger rätt vända i sc-filerna och behöver inget stöd. Klämman XiaoClamp ligger på sidan, så att lagren löper längs armen. De längsta bryggorna är 3,4 mm.
 
-1. Skriv ut TestDisplay.stl och TestXiao.stl först. Kontrollera att displaykortets fyra hål träffar stolparna, att glaset går fritt mellan dem, att hela bilden syns och att en USB-kabel går i botten.
+1. Exportera TestDisplay, TestXiao och XiaoClamp ur Luft72-XIAO-test.sc och skriv ut dem först. Kontrollera att displaykortets fyra hål träffar stolparna, att glaset går fritt mellan dem, att hela bilden syns och att en USB-kabel går i botten och att klämman passar över XIAO-kortet.
 2. Ändra annars HoleX, HoleY, LcdThick, WindowW, WindowH eller WindowMargin i Luft72-XIAO.sc. Displayhålen tål cirka 0,6 mm fel åt varje håll med M2-skruv.
-3. Skriv ut Base.stl och Front.stl.
+3. Exportera och skriv ut Base, Front och XiaoClamp ur Luft72-XIAO.sc.
 
 ## Montering
 
 - **PMS5003:** etiketten framåt och luftöppningarna mot höger vägg, de små insugshålen nedåt. Ställ sensorn på de två klackarna och fäst den mot bakväggen med nanotejp. Täck inga lufthål. Metallhöljet är jordat och får inte röra andra ledare. Dra kabeln uppåt eller framåt, för det är knappt 8 mm till XIAO-kortet.
-- **XIAO:** sätt 1 mm dubbelhäftande skumtejp på tungan. Komponentsidan ska vara uppåt och USB bakåt. Löd ledningarna först. Luta in USB-kontakten i hålet och tryck ner framkanten bakom stoppet. Bara tejpen håller kortet när kabeln dras ut.
+- **XIAO:** löd ledningarna först. Lägg kortet på blocket med komponentsidan uppåt och skjut in USB-kontakten i hålet. Sätt cirka 1 mm nanotejp eller skumtejp under klämmans arm, skjut in den över radiomodulen och skruva fast den med en M3 × 12 försänkt plastskruv. Dra bara tills klämman ligger an.
 - **BME280:** fäst kortets överkant på klacken i bottenfacket, med tejp eller en skruv i något av de två hålen på 2,1 mm. Håll sensorn fri. Dra ledningarna genom urtaget i hyllan.
 - **Display:** stiftlisten nedåt. Fäst med fyra M2 × 5 självgängande skruvar. Dra löst, så att glaset inte belastas.
 - **Front:** fyra M3 × 12 försänkta plastskruvar.

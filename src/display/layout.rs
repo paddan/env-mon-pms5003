@@ -44,7 +44,7 @@ pub(super) const LABELS: [LabelCfg; 8] = [
     label(8, 3, "Temp"),
     label(96, 3, "Fukt"),
     label(162, 3, "Tryck"),
-    label(8, 150, "Just nu, µg/m³"),
+    label(206, 150, "µg/m³"),
     label(8, 194, "Partiklar per 0,1 liter"),
     label(8, 238, "PM2.5 senaste dygnet"),
     label(8, 308, "-24 h"),

@@ -167,6 +167,8 @@ If your PMS cable has no markings:
 - Samples BME280 every 5 seconds. Both sensors clear stale values after 30 seconds. Offline sensors retry at most once per minute.
 - After display initialization the main loop feeds a 15-second watchdog. A minute report logs uptime, rejected frames, UART, BME and drawing errors, and PMS restart attempts.
 - Redraws changed fields and animation steps at most every 50 ms. The status label updates immediately on render while the marker eases towards its target:
+  - Startup screen with one row each for the particle sensor, the climate sensor, Wi-Fi, IP address and MQTT, including the reason when a network step fails. It closes 3 seconds after every step has succeeded, or after 30 seconds. Measurement runs meanwhile, and connection attempts continue afterwards
+  - Signal symbol at the top right in Wi-Fi builds: white when MQTT is connected, yellow when only Wi-Fi is, red without Wi-Fi. Four bars mean -55 dBm or better, three -67, two -75
   - EU AQI arc with six equally wide bands, driven by the 24 h PM2.5/PM10 average (worst band wins). The active band is lit and the 24 h average that set it is shown below
   - Air quality label in Swedish (see [EU AQI bands](#eu-aqi-bands) below)
   - PM1.0 / PM2.5 / PM10 (ATM, raw latest frame)
@@ -213,6 +215,10 @@ on the same broker (default prefix `homeassistant`).
 The ESP32-C3 has no Zigbee radio. If you already use Zigbee2MQTT, you can
 reuse its MQTT broker. If you use ZHA alone, configure a broker such as
 Mosquitto and connect the Home Assistant MQTT integration to it.
+
+If several access points share the network name, the board connects to the
+strongest one. The serial log shows the signal strength, or the ESP-IDF reason
+code when Wi-Fi fails.
 
 ### Store the Wi-Fi and MQTT settings on the board
 

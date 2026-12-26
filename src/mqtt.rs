@@ -58,6 +58,7 @@ pub struct Publisher<'a> {
     monitor_name: &'a str,
     login: Option<(&'a str, &'a str)>,
     phase: Phase,
+    refused: Option<u8>,
 }
 
 impl<'a> Publisher<'a> {
@@ -72,11 +73,23 @@ impl<'a> Publisher<'a> {
             monitor_name,
             login,
             phase: Phase::Connect,
+            refused: None,
         }
     }
 
     pub fn reset(&mut self) {
         self.phase = Phase::Connect;
+        self.refused = None;
+    }
+
+    /// The broker has accepted the connection.
+    pub fn accepted(&self) -> bool {
+        !matches!(self.phase, Phase::Connect | Phase::Ack(_))
+    }
+
+    /// Return code of a rejected connection.
+    pub fn refused(&self) -> Option<u8> {
+        self.refused
     }
 
     /// The only expected broker response is a successful clean-session CONNACK.
@@ -86,6 +99,7 @@ impl<'a> Publisher<'a> {
                 return false;
             };
             if byte != [0x20, 2, 0, 0][index] {
+                self.refused = (index == 3).then_some(byte);
                 return false;
             }
             self.phase = if index == 3 {
@@ -218,5 +232,6 @@ mod tests {
         assert_eq!(bytes[9], 0xe6);
         assert!(bytes.ends_with(b"\x00\x01u\x00\x02pw"));
         assert!(!p.receive(&[32, 2, 0, 5]));
+        assert_eq!((p.refused(), p.accepted()), (Some(5), false));
     }
 }

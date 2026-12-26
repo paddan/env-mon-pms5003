@@ -5,7 +5,7 @@ use embedded_graphics::prelude::*;
 use u8g2_fonts::{
     fonts,
     types::{FontColor, VerticalPosition},
-    FontRenderer,
+    Font, FontRenderer,
 };
 
 use super::{scale_color, DisplayColor, FontToken};
@@ -30,10 +30,15 @@ enum Face {
     Smooth(&'static [Glyph]),
 }
 
+// A network name may contain characters that the font lacks.
+fn bitmap<F: Font>() -> FontRenderer {
+    FontRenderer::new::<F>().with_ignore_unknown_chars(true)
+}
+
 fn face(font: FontToken) -> Face {
     match font {
-        FontToken::Small => Face::Bitmap(FontRenderer::new::<fonts::u8g2_font_helvR08_te>()),
-        FontToken::Large => Face::Bitmap(FontRenderer::new::<fonts::u8g2_font_helvR12_te>()),
+        FontToken::Small => Face::Bitmap(bitmap::<fonts::u8g2_font_helvR08_te>()),
+        FontToken::Large => Face::Bitmap(bitmap::<fonts::u8g2_font_helvR12_te>()),
         FontToken::Bold => Face::Smooth(tables::BOLD),
         FontToken::Value => Face::Smooth(tables::VALUE),
         FontToken::Huge => Face::Smooth(tables::HUGE),

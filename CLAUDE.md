@@ -24,6 +24,8 @@ Module responsibilities:
 - `bme280.rs` — probes both `0x76` and `0x77`, accepts only chip ID `0x60` (real BME280, not BMP280).
 - `air_quality.rs` — EU AQI band classification + Swedish labels + `AqiReading`, which picks the worse pollutant and places the gauge marker. The PM10→PM2.5-equivalent mapping only selects the MQTT label.
 - `display.rs` + `display/{gauge,layout,font}` — `DisplayCache`-based partial redraws on an ILI9341 via `mipidsi`. `render_tft` only repaints fields whose values changed since the last frame; a periodic full refresh (`DISPLAY_FORCE_REFRESH_INTERVAL`) reseats the cache to recover from corruption without a full screen clear on every tick. Geometry constants and per-field clear widths live in `display/layout.rs` — change them there, not inline at draw sites.
+- `display/boot.rs` — startup screen with one row per step. It must never delay sensor or network polling.
+- `net_status.rs` — Wi-Fi/MQTT state with its Swedish texts, filled in by `network.rs` and shown by the display.
 - `config.rs` — parses the Wi-Fi/MQTT record that `scripts/configure-wifi.py` writes to the `nvs` partition. Keep both sides of the format in sync. Never move credentials back into the build.
 - `logger.rs` — `log` implementation over `esp_println`. Only emits when the USB Serial/JTAG endpoint has a listening host (polls the `EP1_CONF` MMIO register's `SERIAL_IN_EP_DATA_FREE` bit) — without that check, writes block when no USB cable is attached. Keep the gate if you refactor this file.
 

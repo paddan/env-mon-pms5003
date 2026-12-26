@@ -30,13 +30,18 @@ use mipidsi::{
 use panic_halt as _;
 
 #[cfg(wifi)]
-use env_mon_pms5003::config;
+use env_mon_pms5003::{
+    config,
+    net_status::{NetStatus, WifiState},
+};
 
 use env_mon_pms5003::pms5003::Startup;
 use env_mon_pms5003::{
     air_quality::AqiReading,
     bme280::{detect_bme_address, BmeReading},
-    display::{render_tft, Dashboard, DisplayCache},
+    display::{
+        render_boot, render_tft, BootCache, BootStatus, Dashboard, DisplayCache, SensorState,
+    },
     pm_rolling::Pm24hRollingAverage,
     pms_parser::PmsParser,
 };
@@ -50,6 +55,10 @@ esp_bootloader_esp_idf::esp_app_desc!();
 const BME_MEASURE_INTERVAL: Duration = Duration::from_secs(5);
 const DISPLAY_REFRESH_INTERVAL: Duration = Duration::from_millis(50);
 const DISPLAY_FORCE_REFRESH_INTERVAL: Duration = Duration::from_secs(60);
+// The startup screen gives way to the readings even if a step keeps failing.
+const BOOT_SCREEN_MAX: Duration = Duration::from_secs(30);
+const BOOT_SCREEN_READY: Duration = Duration::from_secs(3);
+const PMS_REPLY_TIMEOUT: Duration = Duration::from_secs(10);
 const PMS_STALE_TIMEOUT: Duration = Duration::from_secs(30);
 
 const BME_STALE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -171,6 +180,29 @@ fn main() -> ! {
     if settings.is_none() {
         log::warn!("No network settings stored. Run scripts/configure-wifi.py");
     }
+    #[cfg(wifi)]
+    let ssid = settings.map_or("", |s| s.ssid);
+    #[cfg(not(wifi))]
+    let ssid = "";
+    #[cfg(wifi)]
+    let mut net_status = Some(NetStatus::new(if settings.is_some() {
+        WifiState::Connecting
+    } else {
+        WifiState::NoSettings
+    }));
+    #[cfg(not(wifi))]
+    let net_status = None;
+
+    let mut boot_cache = BootCache::default();
+    if let Some(display) = tft.as_mut() {
+        let status = BootStatus {
+            pms: SensorState::Waiting,
+            bme: SensorState::Waiting,
+            network: net_status,
+            ssid,
+        };
+        render_boot(display, &mut boot_cache, &status);
+    }
 
     let timers = TimerGroup::new(peripherals.TIMG0);
     #[cfg(wifi)]
@@ -188,6 +220,7 @@ fn main() -> ! {
         .and_then(|(radio, settings)| network::Network::new(radio, peripherals.WIFI, settings));
     #[cfg(wifi)]
     if settings.is_some() && network.is_none() {
+        net_status = Some(NetStatus::new(WifiState::RadioError));
         log::warn!("Network initialization failed, continuing offline");
     }
     let mut watchdog = timers.wdt;
@@ -224,6 +257,7 @@ fn main() -> ! {
                     }),
                     minutes: 1,
                     chart: &[Some(pm); CHART_BINS],
+                    network: None,
                 },
             );
             let elapsed = start.elapsed().as_micros();
@@ -248,6 +282,9 @@ fn main() -> ! {
     let mut last_frame: Option<Instant> = None;
     let mut chart = history.pm25_chart(0);
     let mut dirty = true;
+    let boot_start = Instant::now();
+    let mut boot_ready: Option<Instant> = None;
+    let mut booting = true;
     let mut poll_bme = climate_monitor(&i2c_bus);
     loop {
         match pms_uart.read_buffered(&mut rx) {
@@ -330,6 +367,9 @@ fn main() -> ! {
                 averages: averages.as_ref(),
                 climate: latest_bme.as_ref(),
             });
+            let status = Some(network.status());
+            dirty |= status != net_status;
+            net_status = status;
         }
         if last_report.elapsed() >= DISPLAY_FORCE_REFRESH_INTERVAL {
             log::info!(
@@ -341,7 +381,40 @@ fn main() -> ! {
             last_report = Instant::now();
             dirty = true;
         }
-        if (dirty || cache.is_animating()) && last_refresh.elapsed() >= DISPLAY_REFRESH_INTERVAL {
+        if booting && last_refresh.elapsed() >= DISPLAY_REFRESH_INTERVAL {
+            last_refresh = Instant::now();
+            let status = BootStatus {
+                pms: if last_frame.is_some() {
+                    SensorState::Ready
+                } else if boot_start.elapsed() >= PMS_REPLY_TIMEOUT {
+                    SensorState::Missing
+                } else {
+                    SensorState::Waiting
+                },
+                bme: if latest_bme.is_some() {
+                    SensorState::Ready
+                } else {
+                    SensorState::Missing
+                },
+                network: net_status,
+                ssid,
+            };
+            if let Some(display) = tft.as_mut() {
+                render_boot(display, &mut boot_cache, &status);
+            }
+            if !status.ready() {
+                boot_ready = None;
+            } else if boot_ready.is_none() {
+                boot_ready = Some(Instant::now());
+            }
+            booting = boot_start.elapsed() < BOOT_SCREEN_MAX
+                && boot_ready.is_none_or(|t| t.elapsed() < BOOT_SCREEN_READY);
+            dirty = true;
+        }
+        if !booting
+            && (dirty || cache.is_animating())
+            && last_refresh.elapsed() >= DISPLAY_REFRESH_INTERVAL
+        {
             last_refresh = Instant::now();
             if dirty {
                 let minute = Instant::now().duration_since_epoch().as_secs() / 60;
@@ -354,6 +427,7 @@ fn main() -> ! {
                     bme: latest_bme,
                     minutes: coverage,
                     chart: &chart,
+                    network: net_status,
                 };
                 dirty = !render_tft(display, &mut cache, &data);
                 if dirty {

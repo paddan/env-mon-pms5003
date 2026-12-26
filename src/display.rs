@@ -7,10 +7,12 @@ use embedded_graphics::{
 };
 use heapless::String;
 
+mod boot;
 mod buffer;
 mod font;
 mod gauge;
 mod layout;
+pub use boot::{render_boot, BootCache, BootStatus, SensorState};
 use font::{cap_height, draw_text, text_width};
 use gauge::{band_color, band_text_color, draw_gauge_scale, update_marker};
 use layout::{Align, FieldCfg};
@@ -20,6 +22,7 @@ use crate::{
         band_from_pm25, band_text_sv, AqiReading, EuAqiBand, Pollutant, EU_PM25_FAIR_MAX,
     },
     bme280::BmeReading,
+    net_status::{MqttState, NetStatus, StatusText},
     pm_rolling::{Chart, CHART_BINS},
     pms_parser::Pms5003Reading,
 };
@@ -59,10 +62,12 @@ pub struct Dashboard<'a> {
     /// Minutes of data behind the 24 h average.
     pub minutes: u16,
     pub chart: &'a Chart,
+    /// `None` hides the signal symbol in builds without Wi-Fi.
+    pub network: Option<NetStatus>,
 }
 
 /// Text and colour last drawn in a field. `None` forces a redraw.
-type Drawn = Option<(String<24>, DisplayColor)>;
+type Drawn = Option<(StatusText, DisplayColor)>;
 
 #[derive(Default)]
 struct Fields {
@@ -87,6 +92,7 @@ pub struct DisplayCache {
     static_layout_drawn: bool,
     fields: Fields,
     bars: [Bar; CHART_BINS],
+    signal: Option<(u8, DisplayColor)>,
     active_band: Option<EuAqiBand>,
     marker_target: Option<u16>,
     marker: Option<u16>,
@@ -104,6 +110,7 @@ impl DisplayCache {
             static_layout_drawn: false,
             fields: Fields::default(),
             bars: [None; CHART_BINS],
+            signal: None,
             active_band: None,
             marker_target: None,
             marker: None,
@@ -128,6 +135,7 @@ impl DisplayCache {
     pub fn reset_dynamic(&mut self) {
         self.fields = Fields::default();
         self.bars = [None; CHART_BINS];
+        self.signal = None;
     }
 }
 
@@ -186,6 +194,10 @@ where
     update_marker(display, cache);
     draw_particles(display, &mut cache.fields, data.pms);
     draw_history(display, cache, data.chart, data.minutes);
+
+    if let Some(network) = data.network {
+        draw_signal(display, &mut cache.signal, network);
+    }
 
     if display.1 {
         *cache = DisplayCache {
@@ -439,6 +451,35 @@ where
     }
 }
 
+/// White when MQTT is connected, yellow when only Wi-Fi is, red without Wi-Fi.
+fn draw_signal<D>(display: &mut D, drawn: &mut Option<(u8, DisplayColor)>, network: NetStatus)
+where
+    D: DrawTarget<Color = DisplayColor>,
+{
+    let filled = network.bars();
+    let color = match (filled, network.mqtt) {
+        (0, _) => RED,
+        (_, MqttState::Connected) => TEXT_WHITE,
+        _ => band_color(EuAqiBand::Moderate),
+    };
+    if *drawn == Some((filled, color)) {
+        return;
+    }
+    *drawn = Some((filled, color));
+    for bar in 0..layout::SIGNAL_BARS {
+        let height = 3 + 2 * bar;
+        let lit = filled == 0 || bar < filled as i32;
+        let area = Rectangle::new(
+            Point::new(
+                layout::SIGNAL_X + bar * layout::SIGNAL_PITCH,
+                layout::SIGNAL_BASE_Y - height,
+            ),
+            Size::new(layout::SIGNAL_BAR_W as u32, height as u32),
+        );
+        let _ = display.fill_solid(&area, if lit { color } else { GRID_COLOR });
+    }
+}
+
 fn update_field<D>(
     display: &mut D,
     drawn: &mut Drawn,
@@ -480,7 +521,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::air_quality::band_from_pm10;
+    use crate::{air_quality::band_from_pm10, net_status::WifiState};
 
     struct Screen {
         pixels: std::vec::Vec<DisplayColor>,
@@ -533,6 +574,15 @@ mod tests {
             }),
             minutes: 1440,
             chart,
+            network: Some(online(-60)),
+        }
+    }
+    fn online(rssi: i8) -> NetStatus {
+        NetStatus {
+            wifi: WifiState::Connected,
+            rssi: Some(rssi),
+            address: Some(core::net::Ipv4Addr::new(192, 168, 1, 50)),
+            mqtt: MqttState::Connected,
         }
     }
     fn text(drawn: &Drawn) -> &str {
@@ -575,6 +625,7 @@ mod tests {
         let mut cache = DisplayCache::new();
         let first = Dashboard {
             aqi: Some(AqiReading::from_averages(200, 0)),
+            network: Some(NetStatus::new(WifiState::Failed(201))),
             ..data(&busy)
         };
         assert!(render_tft(&mut screen, &mut cache, &first));
@@ -615,6 +666,55 @@ mod tests {
             let mut clipped = Screen::new();
             update_field(&mut clipped, &mut None, field, label, TEXT_WHITE);
             assert!(all.pixels == clipped.pixels, "clipped {label}");
+        }
+    }
+
+    #[test]
+    fn boot_rows_update_in_place_and_match_a_fresh_render() {
+        let waiting = BootStatus {
+            pms: SensorState::Waiting,
+            bme: SensorState::Missing,
+            network: Some(NetStatus::new(WifiState::Connecting)),
+            ssid: "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+        };
+        let ready = BootStatus {
+            pms: SensorState::Ready,
+            bme: SensorState::Ready,
+            network: Some(online(-71)),
+            ..waiting
+        };
+        assert!(!waiting.ready() && ready.ready());
+        let mut screen = Screen::new();
+        let mut cache = BootCache::default();
+        assert!(render_boot(&mut screen, &mut cache, &waiting));
+        assert!(render_boot(&mut screen, &mut cache, &ready));
+        let mut fresh = Screen::new();
+        assert!(render_boot(&mut fresh, &mut BootCache::default(), &ready));
+        assert!(screen.pixels == fresh.pixels);
+        screen.writes = 0;
+        assert!(render_boot(&mut screen, &mut cache, &ready));
+        assert_eq!(screen.writes, 0);
+    }
+
+    #[test]
+    fn boot_messages_fit_the_screen() {
+        let mut texts = std::vec![WifiState::NoSettings.text_sv("", None)];
+        for reason in [2, 15, 99, 201, 210] {
+            texts.push(WifiState::Failed(reason).text_sv("Ett ganska långt nätnamn", None));
+        }
+        for state in [
+            MqttState::Refused(5),
+            MqttState::Refused(99),
+            MqttState::Lost,
+        ] {
+            texts.push(state.text_sv());
+        }
+        for text in texts {
+            let width = text_width(layout::LABEL_FONT, &text);
+            assert!(
+                width <= layout::boot_field(0).area.size.width as i32,
+                "{text}"
+            );
         }
     }
 }

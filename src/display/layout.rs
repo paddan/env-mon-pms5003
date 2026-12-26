@@ -123,3 +123,27 @@ const fn caption(area: Rectangle, text_y: i32, align: Align) -> FieldCfg {
 }
 pub(super) const FIELD_COVERAGE: FieldCfg = caption(rect(126, 236, 107, 14), 238, Align::Right);
 pub(super) const FIELD_PEAK: FieldCfg = caption(rect(50, 307, 140, 13), 308, Align::Center);
+
+// Signal symbol beside the pressure label
+pub(super) const SIGNAL_X: i32 = 217;
+pub(super) const SIGNAL_BASE_Y: i32 = 12;
+pub(super) const SIGNAL_BARS: i32 = 4;
+pub(super) const SIGNAL_BAR_W: i32 = 3;
+pub(super) const SIGNAL_PITCH: i32 = 4;
+
+// Startup screen
+pub(super) const BOOT_ROW_COUNT: usize = 5;
+pub(super) const BOOT_X: i32 = 12;
+pub(super) const BOOT_TITLE_Y: i32 = 24;
+pub(super) const fn boot_row_y(row: usize) -> i32 {
+    70 + row as i32 * 48
+}
+pub(super) const fn boot_field(row: usize) -> FieldCfg {
+    let y = boot_row_y(row) + 18;
+    FieldCfg {
+        area: rect(BOOT_X, y - 2, 224, 14),
+        text_y: y,
+        align: Align::Left,
+        font: LABEL_FONT,
+    }
+}

@@ -7,6 +7,7 @@ pub mod config;
 pub mod display;
 pub mod mqtt;
 pub mod mqtt_payload;
+pub mod net_status;
 pub mod pm_rolling;
 pub mod pms5003;
 pub mod pms_parser;

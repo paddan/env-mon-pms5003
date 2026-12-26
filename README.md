@@ -163,25 +163,26 @@ If your PMS cable has no markings:
 
 - Continuously reads and validates PMS5003 frames.
 - Maintains a 24-hour rolling average of PM1.0 / PM2.5 / PM10 (one minute-bucket per minute, 1440 buckets max).
-- The upper-left time shows coverage (e.g. `3h42m` means 222 populated minute buckets). Each minute has equal weight, including the current one. Gaps are omitted. History starts empty after reset.
+- The text above the chart shows coverage (`18 av 24 h` means at least 18 hours of populated minute buckets, minutes are shown during the first hour). Each minute has equal weight, including the current one. Gaps are omitted. History starts empty after reset.
 - Samples BME280 every 5 seconds. Both sensors clear stale values after 30 seconds. Offline sensors retry at most once per minute.
 - After display initialization the main loop feeds a 15-second watchdog. A minute report logs uptime, rejected frames, UART, BME and drawing errors, and PMS restart attempts.
-- Redraws changed fields and animation steps at most every 50 ms. The status label updates immediately on render while the needle eases towards its target:
-  - Semicircular EU AQI gauge driven by the 24 h PM2.5/PM10 average (worst band wins)
+- Redraws changed fields and animation steps at most every 50 ms. The status label updates immediately on render while the marker eases towards its target:
+  - EU AQI arc with six equally wide bands, driven by the 24 h PM2.5/PM10 average (worst band wins). The active band is lit and the 24 h average that set it is shown below
   - Air quality label in Swedish (see [EU AQI bands](#eu-aqi-bands) below)
   - PM1.0 / PM2.5 / PM10 (ATM, raw latest frame)
-  - Particle counts (0.3, 0.5 µm bins)
-  - Temperature, humidity, pressure — colour-coded by comfort level (see [Climate indicator colours](#climate-indicator-colours) below)
+  - Particle counts per 0.1 litre (0.3, 0.5 µm bins)
+  - PM2.5 chart of the last 24 hours in 20-minute bars coloured by EU AQI band, with the highest bar's value below. The chart starts empty after reset
+  - Temperature and humidity, colour-coded by comfort level (see [Climate indicator colours](#climate-indicator-colours) below), and pressure
 
 ## Climate indicator colours
 
-Temperature and humidity follow **EN 16798-1:2019 Category II** (normal residential/office). Pressure has no EU comfort standard; the range is based on typical sea-level atmospheric variation.
+Temperature and humidity follow **EN 16798-1:2019 Category II** (normal residential/office). Pressure has no EU comfort standard and is always shown in white.
 
-| Colour | Meaning | Temp | Humidity | Pressure |
-| :----- | :------ | :--- | :------- | :------- |
-| Blue | Below normal | < 20 °C | < 25 % RH | < 1000 hPa |
-| Green | Normal | 20 – 26 °C | 25 – 60 % RH | 1000 – 1025 hPa |
-| Red | Above normal | > 26 °C | > 60 % RH | > 1025 hPa |
+| Colour | Meaning | Temp | Humidity |
+| :----- | :------ | :--- | :------- |
+| Blue | Below normal | < 20 °C | < 25 % RH |
+| Green | Normal | 20 – 26 °C | 25 – 60 % RH |
+| Red | Above normal | > 26 °C | > 60 % RH |
 
 ## EU AQI bands
 
@@ -196,7 +197,7 @@ The gauge and status label follow the **European Air Quality Index** thresholds 
 | Very poor | MYCKET DÅLIG LUFTKVALITET | 91 – 140 | 181 – 280 |
 | Extremely poor | EXTREMT DÅLIG LUFTKVALITET | > 140 | > 280 |
 
-When PM2.5 drives the band the raw PM2.5 value positions the needle precisely. When PM10 drives the band a representative midpoint for that band on the PM2.5 scale is used instead.
+The marker moves linearly within each band, using the thresholds of the pollutant that set the band. The display omits the word LUFTKVALITET. MQTT publishes the full label. Chart bars use the same PM2.5 colours for 20-minute means, as a guide only, since the EU bands apply to 24-hour averages.
 
 All on-screen labels are in **Swedish**.
 
@@ -306,8 +307,8 @@ With multiple serial ports, select one explicitly, e.g. `./upload.sh /dev/cu.usb
 
 ### Board checks
 
-Check startup with each sensor absent, then reconnect and allow a minute for recovery. Interrupt each data stream for 30 seconds and verify placeholders replace stale readings. Confirm the coverage label clears and the needle returns on recovery. Check for overlap and flicker during minute refreshes, then run without USB logging for 48 hours and check uptime after reconnecting.
+Check startup with each sensor absent, then reconnect and allow a minute for recovery. Interrupt each data stream for 30 seconds and verify placeholders replace stale readings. Confirm the coverage label clears and the marker returns on recovery. Check for overlap and flicker during minute refreshes, then run without USB logging for 48 hours and check uptime after reconnecting.
 
 ## Graphics timing
 
-Build with `cargo build --release --locked --features graphics-bench` and flash that binary directly with `espflash flash --monitor --chip esp32c3 --port PORT target/riscv32imc-unknown-none-elf/release/env-mon-pms5003`. Replace PORT with the serial device. The optional startup sequence draws synthetic values and logs elapsed microseconds including SPI transfers. It measures single needle jumps without animation. Run `./upload.sh` afterwards to restore the normal build. The needle uses approximately 33 KiB of temporary pixel storage. No full-screen buffer is allocated.
+Build with `cargo build --release --locked --features graphics-bench` and flash that binary directly with `espflash flash --monitor --chip esp32c3 --port PORT target/riscv32imc-unknown-none-elf/release/env-mon-pms5003`. Replace PORT with the serial device. The optional startup sequence draws synthetic values and logs elapsed microseconds including SPI transfers. It measures single marker jumps without animation, including the redraw of the arc when the band changes. Run `./upload.sh` afterwards to restore the normal build. The largest text field uses approximately 12 KiB of temporary pixel storage. No full-screen buffer is allocated.

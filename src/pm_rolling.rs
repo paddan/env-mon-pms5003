@@ -1,4 +1,8 @@
 const WINDOW: usize = 1440;
+/// Chart resolution: 72 bars of 20 minutes cover 24 hours.
+pub const CHART_BINS: usize = 72;
+const CHART_BIN_MINUTES: u64 = (WINDOW / CHART_BINS) as u64;
+pub type Chart = [Option<u16>; CHART_BINS];
 type Sample = [u16; 3];
 
 pub struct PmAtmAverages {
@@ -80,6 +84,28 @@ impl Pm24hRollingAverage {
             minutes: self.count,
         }
     }
+
+    /// PM2.5 means ending at minute `now`, oldest first. Bins are aligned to
+    /// fixed 20-minute periods, so completed bars keep their value as they move.
+    pub fn pm25_chart(&self, now: u64) -> Chart {
+        let mut bins = [(0u32, 0u32); CHART_BINS];
+        let newest = now / CHART_BIN_MINUTES;
+        let head = (self.minute % WINDOW as u64) as usize;
+        for (i, slot) in self.slots.iter().enumerate() {
+            if self.valid[i / 32] & (1 << (i % 32)) == 0 {
+                continue;
+            }
+            let age = (head + WINDOW - i) % WINDOW;
+            let minute = self.minute.saturating_sub(age as u64);
+            let back = newest.saturating_sub(minute / CHART_BIN_MINUTES) as usize;
+            if back < CHART_BINS {
+                let bin = &mut bins[CHART_BINS - 1 - back];
+                bin.0 += slot[1] as u32;
+                bin.1 += 1;
+            }
+        }
+        bins.map(|(sum, n)| (n > 0).then(|| ((sum + n / 2) / n) as u16))
+    }
 }
 
 #[cfg(test)]
@@ -121,5 +147,20 @@ mod tests {
         r.update(0, 0, 0, 0);
         r.update(0, 20, 0, 0);
         assert_eq!(r.update(0, 30, 0, 1).pm2_5, 20);
+    }
+    #[test]
+    fn chart_bins_follow_time_and_expire_without_new_samples() {
+        let mut r = Pm24hRollingAverage::default();
+        assert!(r.pm25_chart(5).iter().all(Option::is_none));
+        for m in 2000..2020 {
+            r.update(0, 10, 0, m);
+        }
+        r.update(0, 40, 0, 2045);
+        let c = r.pm25_chart(2045);
+        assert_eq!(&c[CHART_BINS - 3..], &[Some(10), None, Some(40)]);
+        assert_eq!(c.iter().flatten().count(), 2);
+        let c = r.pm25_chart(2045 + 60);
+        assert_eq!(c[CHART_BINS - 4], Some(40));
+        assert!(r.pm25_chart(2045 + 1440).iter().all(Option::is_none));
     }
 }

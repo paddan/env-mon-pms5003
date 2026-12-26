@@ -31,12 +31,15 @@ use panic_halt as _;
 
 use env_mon_pms5003::pms5003::Startup;
 use env_mon_pms5003::{
-    air_quality::aqi_pm25_equiv,
+    air_quality::AqiReading,
     bme280::{detect_bme_address, BmeReading},
-    display::{render_tft, DisplayCache},
+    display::{render_tft, Dashboard, DisplayCache},
     pm_rolling::Pm24hRollingAverage,
     pms_parser::PmsParser,
 };
+
+#[cfg(feature = "graphics-bench")]
+use env_mon_pms5003::pm_rolling::CHART_BINS;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
@@ -175,9 +178,9 @@ fn main() -> ! {
         for (case, pm, temp) in [
             ("initial", 0, 220),
             ("text", 0, 221),
-            ("needle", 45, 221),
-            ("needle", 90, 221),
-            ("needle", 130, 221),
+            ("marker", 45, 221),
+            ("marker", 90, 221),
+            ("marker", 130, 221),
             ("text", 130, 222),
             ("refresh", 130, 222),
             ("idle", 130, 222),
@@ -189,14 +192,17 @@ fn main() -> ! {
             let ok = render_tft(
                 display,
                 &mut bench_cache,
-                None,
-                Some(pm),
-                Some(BmeReading {
-                    temperature_c_x10: temp,
-                    humidity_pct_x10: 450,
-                    pressure_pa: 101325,
-                }),
-                1,
+                &Dashboard {
+                    pms: None,
+                    aqi: Some(AqiReading::from_averages(pm, 0)),
+                    bme: Some(BmeReading {
+                        temperature_c_x10: temp,
+                        humidity_pct_x10: 450,
+                        pressure_pa: 101325,
+                    }),
+                    minutes: 1,
+                    chart: &[Some(pm); CHART_BINS],
+                },
             );
             let elapsed = start.elapsed().as_micros();
             log::info!("BENCH {} {} us ok={}", case, elapsed, ok);
@@ -218,6 +224,7 @@ fn main() -> ! {
     let mut last_refresh = Instant::now();
     let mut last_report = Instant::now();
     let mut last_frame: Option<Instant> = None;
+    let mut chart = history.pm25_chart(0);
     let mut dirty = true;
     let mut poll_bme = climate_monitor(&i2c_bus);
     loop {
@@ -235,7 +242,7 @@ fn main() -> ! {
                     coverage = avg.minutes;
                     latest_pms = Some(reading);
                     last_frame = Some(now);
-                    aqi = Some(aqi_pm25_equiv(avg.pm2_5, avg.pm10));
+                    aqi = Some(AqiReading::from_averages(avg.pm2_5, avg.pm10));
                     dirty = true;
                     log::info!(
                         "ATM PM1/2.5/10 raw={}/{}/{} mean={}/{}/{} ({}/1440 min) CF1={}/{}/{}",
@@ -314,8 +321,19 @@ fn main() -> ! {
         }
         if (dirty || cache.is_animating()) && last_refresh.elapsed() >= DISPLAY_REFRESH_INTERVAL {
             last_refresh = Instant::now();
+            if dirty {
+                let minute = Instant::now().duration_since_epoch().as_secs() / 60;
+                chart = history.pm25_chart(minute);
+            }
             if let Some(display) = tft.as_mut() {
-                dirty = !render_tft(display, &mut cache, latest_pms, aqi, latest_bme, coverage);
+                let data = Dashboard {
+                    pms: latest_pms,
+                    aqi,
+                    bme: latest_bme,
+                    minutes: coverage,
+                    chart: &chart,
+                };
+                dirty = !render_tft(display, &mut cache, &data);
                 if dirty {
                     stats.draw_errors = stats.draw_errors.saturating_add(1);
                     log::warn!("Display redraw failed");

@@ -1,4 +1,6 @@
 #![no_std]
+#[cfg(test)]
+extern crate std;
 pub mod air_quality;
 pub mod bme280;
 pub mod display;

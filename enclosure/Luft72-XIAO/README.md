@@ -1,6 +1,6 @@
 # Luft 72 XIAO – provutgåva
 
-Bordslåda för Seeed XIAO ESP32C6, PMS5003, BME280 och stående 2,8-tums TFT med lödda ledningar. Yttermått 72 × 98 × 43 mm, plus 3 mm fötter. Alla mått i mm. Lådan för ESP32-C3 Super Mini finns kvar i mappen ovanför.
+Bordslåda för Seeed XIAO ESP32C6, PMS5003, BME280 och stående 2,8-tums TFT med lödda ledningar. Yttermått 72 × 98 × 43 mm, plus kuddar undertill. Alla mått i mm. Lådan för ESP32-C3 Super Mini finns kvar i mappen ovanför.
 
 ![Lådan i tre vyer](Luft72-XIAO.png)
 
@@ -35,6 +35,7 @@ PETG, 0,4 mm munstycke, 0,2 mm lager, fyra vägglinjer och 20 % fyllning. Filern
 - **BME280:** fäst kortets överkant på klacken i bottenfacket, med tejp eller en skruv i något av de två hålen på 2,1 mm. Håll sensorn fri. Dra ledningarna genom urtaget i hyllan.
 - **Display:** stiftlisten nedåt. Fäst med fyra M2 × 5 självgängande skruvar. Dra löst, så att glaset inte belastas.
 - **Front:** fyra M3 × 12 försänkta plastskruvar.
+- **Kuddar:** sätt fyra självhäftande kuddar, minst 3 mm höga, i hörnen på undersidan. Täck inte luftspalterna.
 - **Extern antenn:** borra vid behov upp det tunna runda fältet på insidan av bakstycket, 6,5 mm. Det är 0,6 mm tjockt.
 
 Lämna höger sida fri. Insug och utblås sitter på samma sida utan avskiljare, så sensorn kan suga in en del av sin egen luft. Ställ lådan minst 20 cm över golvet, enligt databladet för PMS5003.

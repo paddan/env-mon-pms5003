@@ -1,161 +1,149 @@
-use super::{
-    font_height, TextStyleCfg, STYLE_CLIMATE_LABEL, STYLE_PARTICLE_LABEL, STYLE_PARTICLE_VALUE,
-};
+use embedded_graphics::{prelude::*, primitives::Rectangle};
 
-pub(super) const CLIMATE_VALUE_GAP_Y: i32 = 1;
-const CLIMATE_VALUE_CLEAR_PAD_TOP: i32 = 2;
-const CLIMATE_VALUE_CLEAR_PAD_BOTTOM: i32 = 0;
-pub(super) const CLIMATE_TEMP_VALUE_CLEAR_W: u32 = 72;
-pub(super) const CLIMATE_PRESSURE_VALUE_CLEAR_W: u32 = 92;
-pub(super) const CLIMATE_HUM_VALUE_CLEAR_W: u32 = 40;
+use super::FontToken;
+
+#[derive(Copy, Clone)]
+pub(super) enum Align {
+    Left,
+    Center,
+    Right,
+}
 
 #[derive(Copy, Clone)]
 pub(super) struct LabelCfg {
     pub x: i32,
+    /// Top of digits and capitals.
     pub y: i32,
     pub text: &'static str,
-    pub style: TextStyleCfg,
 }
 
+/// Dynamic text. The whole area is repainted when the text or colour changes.
+/// `text_y` is the top of digits and capitals. Accents extend above it.
 #[derive(Copy, Clone)]
 pub(super) struct FieldCfg {
-    pub x: i32,
-    pub y: i32,
-    pub clear_x: i32,
-    pub clear_y: i32,
-    pub clear_w: u32,
-    pub clear_h: u32,
-    pub style: TextStyleCfg,
+    pub area: Rectangle,
+    pub text_y: i32,
+    pub align: Align,
+    pub font: FontToken,
 }
 
-// Static labels by function
-pub(super) const LABEL_TEMP: LabelCfg = LabelCfg {
-    x: 8,
-    y: 2,
-    text: "Temp",
-    style: STYLE_CLIMATE_LABEL,
-};
-pub(super) const LABEL_RH: LabelCfg = LabelCfg {
-    x: 198,
-    y: 2,
-    text: "Fukt",
-    style: STYLE_CLIMATE_LABEL,
-};
-pub(super) const LABEL_PRESSURE: LabelCfg = LabelCfg {
-    x: 96,
-    y: 2,
-    text: "Tryck",
-    style: STYLE_CLIMATE_LABEL,
-};
-pub(super) const LABEL_PM1: LabelCfg = LabelCfg {
-    x: 10,
-    y: 198,
-    text: "PM1.0",
-    style: STYLE_PARTICLE_LABEL,
-};
-pub(super) const LABEL_PM25: LabelCfg = LabelCfg {
-    x: 88,
-    y: 198,
-    text: "PM2.5",
-    style: STYLE_PARTICLE_LABEL,
-};
-pub(super) const LABEL_PM10: LabelCfg = LabelCfg {
-    x: 168,
-    y: 198,
-    text: "PM10",
-    style: STYLE_PARTICLE_LABEL,
-};
-pub(super) const LABEL_PM03: LabelCfg = LabelCfg {
-    x: 8,
-    y: 262,
-    text: "PM0.3",
-    style: STYLE_PARTICLE_LABEL,
-};
-pub(super) const LABEL_PM05: LabelCfg = LabelCfg {
-    x: 128,
-    y: 262,
-    text: "PM0.5",
-    style: STYLE_PARTICLE_LABEL,
-};
+const fn rect(x: i32, y: i32, w: u32, h: u32) -> Rectangle {
+    Rectangle::new(Point::new(x, y), Size::new(w, h))
+}
 
-// Dynamic fields by function
-pub(super) const FIELD_PM1: FieldCfg = FieldCfg {
-    x: 8,
-    y: 224,
-    clear_x: 8,
-    clear_y: 224,
-    clear_w: 68,
-    clear_h: 22,
-    style: STYLE_PARTICLE_VALUE,
-};
-pub(super) const FIELD_PM25: FieldCfg = FieldCfg {
-    x: 88,
-    y: 224,
-    clear_x: 88,
-    clear_y: 224,
-    clear_w: 68,
-    clear_h: 22,
-    style: STYLE_PARTICLE_VALUE,
-};
-pub(super) const FIELD_PM10: FieldCfg = FieldCfg {
-    x: 168,
-    y: 224,
-    clear_x: 168,
-    clear_y: 224,
-    clear_w: 62,
-    clear_h: 22,
-    style: STYLE_PARTICLE_VALUE,
-};
-pub(super) const FIELD_PM03: FieldCfg = FieldCfg {
-    x: 8,
-    y: 286,
-    clear_x: 8,
-    clear_y: 286,
-    clear_w: 104,
-    clear_h: 22,
-    style: STYLE_PARTICLE_VALUE,
-};
-pub(super) const FIELD_PM05: FieldCfg = FieldCfg {
-    x: 128,
-    y: 286,
-    clear_x: 128,
-    clear_y: 286,
-    clear_w: 104,
-    clear_h: 22,
-    style: STYLE_PARTICLE_VALUE,
-};
+const fn label(x: i32, y: i32, text: &'static str) -> LabelCfg {
+    LabelCfg { x, y, text }
+}
 
-pub(super) fn climate_value_field(x: i32, clear_w: u32, style: TextStyleCfg) -> FieldCfg {
-    let y = climate_value_y();
-    let text_h = font_height(style.font);
-    let clear_y = y - CLIMATE_VALUE_CLEAR_PAD_TOP;
-    let clear_h =
-        (text_h + CLIMATE_VALUE_CLEAR_PAD_TOP + CLIMATE_VALUE_CLEAR_PAD_BOTTOM).max(1) as u32;
+pub(super) const LABEL_FONT: FontToken = FontToken::Small;
 
+// Static labels
+pub(super) const LABELS: [LabelCfg; 13] = [
+    label(8, 3, "Temp"),
+    label(96, 3, "Fukt"),
+    label(162, 3, "Tryck"),
+    label(8, 150, "PM1"),
+    label(86, 150, "PM2.5"),
+    label(164, 150, "PM10"),
+    label(206, 150, "µg/m³"),
+    label(8, 194, "PM0.3"),
+    label(128, 194, "PM0.5"),
+    label(199, 194, "antal/dl"),
+    label(8, 238, "PM2.5 senaste dygnet"),
+    label(8, 308, "-24 h"),
+    label(219, 308, "nu"),
+];
+
+pub(super) const LINE_X: (i32, i32) = (8, 232);
+pub(super) const LINE_YS: [i32; 4] = [146, 190, 234, CHART_BASE_Y];
+
+// Climate
+const fn climate(x: i32, w: u32) -> FieldCfg {
     FieldCfg {
-        x,
-        y,
-        clear_x: x,
-        clear_y,
-        clear_w,
-        clear_h,
-        style,
+        area: rect(x, 15, w, 18),
+        text_y: 17,
+        align: Align::Left,
+        font: FontToken::Large,
     }
 }
+pub(super) const FIELD_TEMP: FieldCfg = climate(8, 80);
+pub(super) const FIELD_HUM: FieldCfg = climate(96, 60);
+pub(super) const FIELD_PRESSURE: FieldCfg = climate(162, 76);
 
-fn climate_value_y() -> i32 {
-    LABEL_TEMP.y + font_height(STYLE_CLIMATE_LABEL.font) + CLIMATE_VALUE_GAP_Y
+// Gauge. The arc is a shallow slice of a large circle whose centre is lower down.
+pub(super) const GAUGE_CENTER: Point = Point::new(120, 184);
+pub(super) const GAUGE_RADIUS: i32 = 140;
+pub(super) const GAUGE_BAND_W: i32 = 14;
+pub(super) const GAUGE_START_DEG: f32 = 220.0;
+pub(super) const GAUGE_SWEEP_DEG: f32 = 100.0;
+pub(super) const MARKER_TIP_R: i32 = 131;
+pub(super) const MARKER_BASE_R: i32 = 120;
+pub(super) const MARKER_HALF_W: i32 = 6;
+
+const fn centered(area: Rectangle, text_y: i32, font: FontToken) -> FieldCfg {
+    FieldCfg {
+        area,
+        text_y,
+        align: Align::Center,
+        font,
+    }
 }
+pub(super) const FIELD_AVERAGE: FieldCfg = centered(rect(90, 71, 60, 25), 71, FontToken::Huge);
+pub(super) const FIELD_AVERAGE_LABEL: FieldCfg = centered(rect(60, 102, 120, 13), 103, LABEL_FONT);
+pub(super) const FIELD_STATUS: FieldCfg = centered(rect(27, 115, 186, 28), 123, FontToken::Bold);
 
-pub(super) const COVERAGE: FieldCfg = FieldCfg {
-    x: 3,
-    y: 45,
-    clear_x: 2,
-    clear_y: 44,
-    clear_w: 48,
-    clear_h: 15,
-    style: TextStyleCfg {
-        font: super::FontToken::Small,
-        color: super::TEXT_WHITE,
-    },
-};
+// Particles
+const fn particle(x: i32, y: i32, w: u32) -> FieldCfg {
+    FieldCfg {
+        area: rect(x, y, w, 21),
+        text_y: y + 2,
+        align: Align::Left,
+        font: FontToken::Value,
+    }
+}
+pub(super) const FIELD_PM1: FieldCfg = particle(8, 165, 78);
+pub(super) const FIELD_PM25: FieldCfg = particle(86, 165, 78);
+pub(super) const FIELD_PM10: FieldCfg = particle(164, 165, 76);
+pub(super) const FIELD_PM03: FieldCfg = particle(8, 209, 112);
+pub(super) const FIELD_PM05: FieldCfg = particle(128, 209, 112);
+
+// 24 h chart
+pub(super) const CHART_X: i32 = 12;
+pub(super) const CHART_PITCH: i32 = 3;
+pub(super) const CHART_BAR_W: i32 = 2;
+pub(super) const CHART_BASE_Y: i32 = 306;
+pub(super) const CHART_H: i32 = 52;
+const fn caption(area: Rectangle, text_y: i32, align: Align) -> FieldCfg {
+    FieldCfg {
+        area,
+        text_y,
+        align,
+        font: LABEL_FONT,
+    }
+}
+pub(super) const FIELD_COVERAGE: FieldCfg = caption(rect(126, 236, 107, 14), 238, Align::Right);
+pub(super) const FIELD_PEAK: FieldCfg = caption(rect(50, 307, 140, 13), 308, Align::Center);
+
+// Signal symbol beside the pressure label
+pub(super) const SIGNAL_X: i32 = 217;
+pub(super) const SIGNAL_BASE_Y: i32 = 12;
+pub(super) const SIGNAL_BARS: i32 = 4;
+pub(super) const SIGNAL_BAR_W: i32 = 3;
+pub(super) const SIGNAL_PITCH: i32 = 4;
+
+// Startup screen
+pub(super) const BOOT_ROW_COUNT: usize = 5;
+pub(super) const BOOT_X: i32 = 12;
+pub(super) const BOOT_TITLE_Y: i32 = 24;
+pub(super) const fn boot_row_y(row: usize) -> i32 {
+    70 + row as i32 * 48
+}
+pub(super) const fn boot_field(row: usize) -> FieldCfg {
+    let y = boot_row_y(row) + 18;
+    FieldCfg {
+        area: rect(BOOT_X, y - 2, 224, 14),
+        text_y: y,
+        align: Align::Left,
+        font: LABEL_FONT,
+    }
+}

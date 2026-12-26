@@ -53,13 +53,16 @@ enum Phase {
     State(u64),
 }
 
-pub struct Publisher {
+pub struct Publisher<'a> {
     node: String<20>,
+    monitor_name: &'a str,
+    login: Option<(&'a str, &'a str)>,
     phase: Phase,
+    refused: Option<u8>,
 }
 
-impl Publisher {
-    pub fn new(mac: [u8; 6]) -> Self {
+impl<'a> Publisher<'a> {
+    pub fn new(mac: [u8; 6], monitor_name: &'a str, login: Option<(&'a str, &'a str)>) -> Self {
         let mut node = String::new();
         node.push_str("envmon-").unwrap();
         for byte in mac {
@@ -67,12 +70,26 @@ impl Publisher {
         }
         Self {
             node,
+            monitor_name,
+            login,
             phase: Phase::Connect,
+            refused: None,
         }
     }
 
     pub fn reset(&mut self) {
         self.phase = Phase::Connect;
+        self.refused = None;
+    }
+
+    /// The broker has accepted the connection.
+    pub fn accepted(&self) -> bool {
+        !matches!(self.phase, Phase::Connect | Phase::Ack(_))
+    }
+
+    /// Return code of a rejected connection.
+    pub fn refused(&self) -> Option<u8> {
+        self.refused
     }
 
     /// The only expected broker response is a successful clean-session CONNACK.
@@ -82,6 +99,7 @@ impl Publisher {
                 return false;
             };
             if byte != [0x20, 2, 0, 0][index] {
+                self.refused = (index == 3).then_some(byte);
                 return false;
             }
             self.phase = if index == 3 {
@@ -98,26 +116,21 @@ impl Publisher {
         &mut self,
         now_ms: u64,
         snapshot: Snapshot<'_>,
-        user: Option<&str>,
-        password: Option<&str>,
     ) -> Result<Option<Bytes>, fmt::Error> {
         let discovery = Discovery::new(&self.node).ok_or(fmt::Error)?;
         let bytes = match self.phase {
             Phase::Connect => {
-                if password.is_some() && user.is_none() {
-                    return Err(fmt::Error);
-                }
                 // Clean session, retained offline Will and 30 s keepalive.
-                let flags =
-                    0x26 | (u8::from(user.is_some()) << 7) | (u8::from(password.is_some()) << 6);
+                let flags = if self.login.is_some() { 0xe6 } else { 0x26 };
                 let mut packet = Packet::new(0x10);
                 packet.field("MQTT")?;
                 packet.append(&[4, flags, 0, 30])?;
                 packet.field(&self.node)?;
                 packet.field(&discovery.availability_topic()?)?;
                 packet.field("offline")?;
-                for field in [user, password].into_iter().flatten() {
-                    packet.field(field)?;
+                if let Some((user, password)) = self.login {
+                    packet.field(user)?;
+                    packet.field(password)?;
                 }
                 self.phase = Phase::Ack(0);
                 packet.finish()
@@ -127,7 +140,7 @@ impl Publisher {
                 let sensor = &SENSORS[i];
                 let packet = Packet::publish(
                     &discovery.config_topic(sensor)?,
-                    &discovery.config_payload(sensor)?,
+                    &discovery.config_payload(sensor, self.monitor_name)?,
                     true,
                 )?;
                 self.phase = if i + 1 == SENSORS.len() {
@@ -156,7 +169,7 @@ mod tests {
     use super::*;
 
     fn next(p: &mut Publisher, ms: u64) -> Option<Bytes> {
-        p.next(ms, Snapshot::default(), None, None).unwrap()
+        p.next(ms, Snapshot::default()).unwrap()
     }
 
     fn check_publish(bytes: &[u8], header: u8, topic: &str, payload: &str) {
@@ -177,7 +190,7 @@ mod tests {
 
     #[test]
     fn fragmented_ack_then_retained_discovery_and_periodic_live_state() {
-        let mut p = Publisher::new([0xab; 6]);
+        let mut p = Publisher::new([0xab; 6], "Förrådet", None);
         let connect = next(&mut p, 0).unwrap();
         assert_eq!(connect[0], 0x10);
         assert_eq!(&connect[2..12], b"\x00\x04MQTT\x04\x26\x00\x1e");
@@ -191,7 +204,7 @@ mod tests {
                 &next(&mut p, 2).unwrap(),
                 0x31,
                 &d.config_topic(sensor).unwrap(),
-                &d.config_payload(sensor).unwrap(),
+                &d.config_payload(sensor, "Förrådet").unwrap(),
             );
         }
         check_publish(
@@ -214,14 +227,11 @@ mod tests {
 
     #[test]
     fn auth_flags_and_rejected_connack() {
-        let mut p = Publisher::new([0; 6]);
-        assert!(p.next(0, Snapshot::default(), None, Some("pw")).is_err());
-        let bytes = p
-            .next(0, Snapshot::default(), Some("u"), Some("pw"))
-            .unwrap()
-            .unwrap();
+        let mut p = Publisher::new([0; 6], "Test", Some(("u", "pw")));
+        let bytes = p.next(0, Snapshot::default()).unwrap().unwrap();
         assert_eq!(bytes[9], 0xe6);
         assert!(bytes.ends_with(b"\x00\x01u\x00\x02pw"));
         assert!(!p.receive(&[32, 2, 0, 5]));
+        assert_eq!((p.refused(), p.accepted()), (Some(5), false));
     }
 }

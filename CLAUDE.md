@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-`no_std` ESP32-C3 firmware (Rust, RISC-V `riscv32imc-unknown-none-elf`) that reads a PMS5003 particulate sensor over UART1 and a BME280 over I2C, and renders an air-quality dashboard on a 2.8" ILI9341 SPI TFT. See `README.md` for the full wiring diagram and EU-AQI / EN 16798-1 colour bands the firmware mirrors on screen — those tables are the source of truth, do not invent thresholds.
+`no_std` firmware (Rust, RISC-V) for two boards, the Seeed XIAO ESP32C6 (default, feature `esp32c6`, `riscv32imac-unknown-none-elf`) and the ESP32-C3 Super Mini (feature `esp32c3`, `riscv32imc-unknown-none-elf`), that reads a PMS5003 particulate sensor over UART1 and a BME280 over I2C, and renders an air-quality dashboard on a 2.8" ILI9341 SPI TFT. See `README.md` for the full wiring diagram and EU-AQI / EN 16798-1 colour bands the firmware mirrors on screen — those tables are the source of truth, do not invent thresholds.
 
 All on-screen labels are in **Swedish** (see `air_quality::level_text_sv`). Keep that locale when editing display strings.
 
@@ -22,11 +22,14 @@ Module responsibilities:
 - `pms5003.rs` — command helpers (wake / active-mode) for the PMS5003 UART protocol.
 - `pm_rolling.rs` — 1440-bucket (24 h) rolling average of PM1/PM2.5/PM10. The caller supplies monotonic minute indices. Empty slots have zero weight. Read those tests before touching the ring logic.
 - `bme280.rs` — probes both `0x76` and `0x77`, accepts only chip ID `0x60` (real BME280, not BMP280).
-- `air_quality.rs` — EU AQI band classification + Swedish labels + the PM10→PM2.5-equivalent mapping used to drive the gauge needle when PM10 is the worse pollutant.
-- `display.rs` + `display/{gauge,layout,text}.rs` — `DisplayCache`-based partial redraws on an ILI9341 via `mipidsi`. `render_tft` only repaints fields whose values changed since the last frame; a periodic full refresh (`DISPLAY_FORCE_REFRESH_INTERVAL`) reseats the cache to recover from corruption without a full screen clear on every tick. Geometry constants and per-field clear widths live in `display/layout.rs` — change them there, not inline at draw sites.
+- `air_quality.rs` — EU AQI band classification + Swedish labels + `AqiReading`, which picks the worse pollutant and places the gauge marker. The PM10→PM2.5-equivalent mapping only selects the MQTT label.
+- `display.rs` + `display/{gauge,layout,font}` — `DisplayCache`-based partial redraws on an ILI9341 via `mipidsi`. `render_tft` only repaints fields whose values changed since the last frame; a periodic full refresh (`DISPLAY_FORCE_REFRESH_INTERVAL`) reseats the cache to recover from corruption without a full screen clear on every tick. Geometry constants and per-field clear widths live in `display/layout.rs` — change them there, not inline at draw sites.
+- `display/boot.rs` — startup screen with one row per step. It must never delay sensor or network polling.
+- `net_status.rs` — Wi-Fi/MQTT state with its Swedish texts, filled in by `network.rs` and shown by the display.
+- `config.rs` — parses the Wi-Fi/MQTT record that `scripts/configure-wifi.py` writes to the `nvs` partition. Keep both sides of the format in sync. Never move credentials back into the build.
 - `logger.rs` — `log` implementation over `esp_println`. Only emits when the USB Serial/JTAG endpoint has a listening host (polls the `EP1_CONF` MMIO register's `SERIAL_IN_EP_DATA_FREE` bit) — without that check, writes block when no USB cable is attached. Keep the gate if you refactor this file.
 
-Pin map is declared once at the top of `main()` in `main.rs`; the README wiring table must stay in sync with those assignments.
+Build and check both boards after firmware changes. The ESP32-C3 lacks atomic read-modify-write instructions. Pin maps for both boards are declared at the top of `main()` in `main.rs`; the README wiring tables must stay in sync with those assignments.
 
 ## Conventions
 

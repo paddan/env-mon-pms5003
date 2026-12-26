@@ -2,9 +2,6 @@
 set -euo pipefail
 
 PORT="${1:-${PORT:-}}"
-CHIP="esp32c3"
-TARGET="riscv32imc-unknown-none-elf"
-BIN="target/${TARGET}/release/env-mon-pms5003"
 
 detect_serial_port() {
   local ports=()
@@ -55,10 +52,43 @@ if [[ -z "$PORT" ]]; then
   echo "Auto-detected USB serial port: $PORT"
 fi
 
-if [[ "${WIFI:-0}" == 1 ]]; then
-  cargo build --manifest-path wifi/Cargo.toml --release --locked
-  BIN="wifi/$BIN"
-else
-  cargo build --release --locked
+# BOARD=c3 or BOARD=c6 skips the detection.
+if [[ -z "${BOARD:-}" ]]; then
+  INFO="$(espflash board-info --port "$PORT")"
+  case "$INFO" in
+    *esp32c3*) BOARD=c3 ;;
+    *esp32c6*) BOARD=c6 ;;
+    *)
+      echo "Could not detect the board. Set BOARD=c3 or BOARD=c6." >&2
+      exit 1
+      ;;
+  esac
 fi
+
+case "$BOARD" in
+  c3) TARGET="riscv32imc-unknown-none-elf" ;;
+  c6) TARGET="riscv32imac-unknown-none-elf" ;;
+  *)
+    echo "Unknown BOARD=$BOARD. Use c3 or c6." >&2
+    exit 1
+    ;;
+esac
+CHIP="esp32$BOARD"
+echo "Board: $CHIP"
+FEATURES="$CHIP"
+BIN="target/${TARGET}/release/env-mon-pms5003"
+BUILD=(cargo build --release --locked --target "$TARGET" --no-default-features)
+
+if [[ "${WIFI:-0}" == 1 ]]; then
+  if [[ "${ANTENNA:-internal}" == external ]]; then
+    if [[ "$BOARD" != c6 ]]; then
+      echo "ANTENNA=external requires the XIAO ESP32C6." >&2
+      exit 1
+    fi
+    FEATURES="$FEATURES,external-antenna"
+  fi
+  BUILD+=(--manifest-path wifi/Cargo.toml)
+  BIN="wifi/$BIN"
+fi
+"${BUILD[@]}" --features "$FEATURES"
 espflash flash --monitor --chip "$CHIP" --port "$PORT" "$BIN"

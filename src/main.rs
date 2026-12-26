@@ -58,6 +58,13 @@ const DISPLAY_FORCE_REFRESH_INTERVAL: Duration = Duration::from_secs(60);
 // The startup screen gives way to the readings even if a step keeps failing.
 const BOOT_SCREEN_MAX: Duration = Duration::from_secs(30);
 const BOOT_SCREEN_READY: Duration = Duration::from_secs(3);
+/// Building with `TFT_SLOW=1` lowers the display clock, to tell bad signals from
+/// wrong wiring.
+const TFT_SPI_MHZ: u32 = if option_env!("TFT_SLOW").is_some() {
+    8
+} else {
+    40
+};
 const PMS_REPLY_TIMEOUT: Duration = Duration::from_secs(10);
 const PMS_STALE_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -164,7 +171,7 @@ fn main() -> ! {
     let i2c_bus = RefCell::new(i2c);
 
     let spi_config = SpiConfig::default()
-        .with_frequency(Rate::from_mhz(40))
+        .with_frequency(Rate::from_mhz(TFT_SPI_MHZ))
         .with_mode(HalSpiMode::_0);
     let spi_bus = Spi::new(peripherals.SPI2, spi_config)
         .expect("Failed to initialize SPI2")
@@ -172,7 +179,7 @@ fn main() -> ! {
         .with_mosi(tft_mosi);
 
     let tft_cs = Output::new(tft_cs, Level::High, OutputConfig::default());
-    let mut tft_rst = Output::new(tft_rst, Level::High, OutputConfig::default());
+    let mut tft_rst = Output::new(tft_rst, Level::Low, OutputConfig::default());
     let tft_dc = Output::new(tft_dc, Level::Low, OutputConfig::default());
     let _tft_led = Output::new(tft_led, Level::High, OutputConfig::default());
 
@@ -180,6 +187,11 @@ fn main() -> ! {
         ExclusiveDevice::new_no_delay(spi_bus, tft_cs).expect("Failed to create SPI device");
     let mut tft_buf = [0u8; 2048];
     let mut tft_di = SpiInterface::new(tft_spi, tft_dc, &mut tft_buf);
+
+    // The driver's own reset pulse is only 10 us, the shortest the ILI9341 accepts.
+    delay.delay_millis(10);
+    tft_rst.set_high();
+    delay.delay_millis(120);
 
     let mut attempts = 0;
     let mut tft = loop {
@@ -196,7 +208,8 @@ fn main() -> ! {
             .init(&mut delay)
         {
             Ok(display) => {
-                log::info!("2.8in TFT initialized (ILI9341)");
+                // The display cannot answer, so this does not prove that it is wired up.
+                log::info!("2.8in TFT setup sent (ILI9341, {} MHz)", TFT_SPI_MHZ);
                 break Some(display);
             }
             Err(err) => {

@@ -483,6 +483,23 @@ afterwards. Then flash again.
 The script asks the connected board which chip it has and picks the matching build.
 Set `BOARD=c3` or `BOARD=c6` to skip the detection.
 
+### White display
+
+A lit but white display has power and backlight but has not understood the setup.
+The log cannot show this, because the display never answers. Unplug USB and check
+each wire from the module to the board with a multimeter: `CLK`, `SDI`, `RESET` and
+`DC`, using the [TFT connector](#tft-connector) table. On the XIAO, use the printed
+`D` labels, not GPIO numbers: `D8` is the clock, while `GPIO8` is data on the Super Mini.
+
+Then try a slower display clock:
+
+```bash
+TFT_SLOW=1 WIFI=1 ./upload.sh
+```
+
+If the picture appears, the wiring is right but the signals are poor. Shorten the
+wires and check the solder joints and ground. If it stays white, a wire is wrong or loose.
+
 ### Board checks
 
 Check startup with each sensor absent, then reconnect and allow a minute for recovery. Interrupt each data stream for 30 seconds and verify placeholders replace stale readings. Confirm the coverage label clears and the marker returns on recovery. Check for overlap and flicker during minute refreshes, then run without USB logging for 48 hours and check uptime after reconnecting.

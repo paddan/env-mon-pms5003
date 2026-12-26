@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-`no_std` firmware (Rust, RISC-V) for two boards, the Seeed XIAO ESP32C6 (default, feature `esp32c6`, `riscv32imac-unknown-none-elf`) and the ESP32-C3 Super Mini (feature `esp32c3`, `riscv32imc-unknown-none-elf`), that reads a PMS5003 particulate sensor over UART1 and a BME280 over I2C, and renders an air-quality dashboard on a 2.8" ILI9341 SPI TFT. See `README.md` for the full wiring diagram and EU-AQI / EN 16798-1 colour bands the firmware mirrors on screen — those tables are the source of truth, do not invent thresholds.
+`no_std` firmware (Rust, RISC-V) for the Seeed XIAO ESP32C6 (`riscv32imac-unknown-none-elf`) that reads a PMS5003 particulate sensor over UART1 and a BME280 over I2C, and renders an air-quality dashboard on a 2.8" ILI9341 SPI TFT. See `README.md` for the full wiring diagram and EU-AQI / EN 16798-1 colour bands the firmware mirrors on screen — those tables are the source of truth, do not invent thresholds.
 
 All on-screen labels are in **Swedish** (see `air_quality::level_text_sv`). Keep that locale when editing display strings.
 
@@ -29,7 +29,7 @@ Module responsibilities:
 - `config.rs` — parses the Wi-Fi/MQTT record that `scripts/configure-wifi.py` writes to the `nvs` partition. Keep both sides of the format in sync. Never move credentials back into the build.
 - `logger.rs` — `log` implementation over `esp_println`. Only emits when the USB Serial/JTAG endpoint has a listening host (polls the `EP1_CONF` MMIO register's `SERIAL_IN_EP_DATA_FREE` bit) — without that check, writes block when no USB cable is attached. Keep the gate if you refactor this file.
 
-Build and check both boards after firmware changes. The ESP32-C3 lacks atomic read-modify-write instructions. Pin maps for both boards are declared at the top of `main()` in `main.rs`; the README wiring tables must stay in sync with those assignments.
+Build both the offline and the Wi-Fi firmware after changes. The pin map is declared at the top of `main()` in `main.rs`; the README wiring tables must stay in sync with those assignments.
 
 ## Conventions
 

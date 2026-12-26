@@ -116,11 +116,8 @@ impl<'a> Network<'a> {
     pub fn poll(&mut self, snapshot: Snapshot<'_>) {
         let now = Instant::now().duration_since_epoch().as_millis();
         if !self.controller.is_connected().unwrap_or(false) {
-            // The ESP32-C3 has no atomic swap. An event between these two calls is
-            // lost, but the next failed attempt reports again.
-            let [reason, rssi] = DISCONNECT.load(Ordering::Relaxed).to_be_bytes();
+            let [reason, rssi] = DISCONNECT.swap(0, Ordering::Relaxed).to_be_bytes();
             if reason != 0 {
-                DISCONNECT.store(0, Ordering::Relaxed);
                 self.status.wifi = WifiState::Failed(reason);
                 log::warn!("Wi-Fi not connected: reason {}, {} dBm", reason, rssi as i8);
             }

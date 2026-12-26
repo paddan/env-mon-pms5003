@@ -1,6 +1,6 @@
 # ESP32 + PMS5003 + BME280 + 2.8in TFT (Rust)
 
-`no_std` firmware for the **Seeed XIAO ESP32C6** and the **ESP32-C3 Super Mini**, using:
+`no_std` firmware for the **Seeed XIAO ESP32C6**, using:
 
 - `PMS5003` over UART1 for PM readings
 - `BME280` over I2C for temperature, humidity, pressure
@@ -8,12 +8,9 @@
 
 ## Wiring
 
-Follow the section for your board: [Seeed XIAO ESP32C6](#seeed-xiao-esp32c6) or
-[ESP32-C3 Super Mini](#esp32-c3-super-mini). The sensors and the display are the same.
-
 ### PMS5003 connector
 
-The connector is the same for both boards. Looking into the socket on the sensor,
+Looking into the socket on the sensor,
 with the connector in the left half of the side:
 
 ```text
@@ -25,16 +22,16 @@ with the connector in the left half of the side:
   corner            ↑ pin 1, nearest the middle of the sensor
 ```
 
-| Pin | Name  | XIAO ESP32C6    | ESP32-C3 Super Mini |
-|:----|:------|:----------------|:--------------------|
-| 1   | VCC   | `5V`            | `5V`                |
-| 2   | GND   | `GND`           | `GND`               |
-| 3   | SET   | Not connected   | Not connected       |
-| 4   | RXD   | `D6`            | `GPIO3`             |
-| 5   | TXD   | `D7`            | `GPIO2`             |
-| 6   | RESET | Not connected   | Not connected       |
-| 7   | NC    | Do not connect  | Do not connect      |
-| 8   | NC    | Do not connect  | Do not connect      |
+| Pin | Name  | XIAO ESP32C6    |
+|:----|:------|:----------------|
+| 1   | VCC   | `5V`            |
+| 2   | GND   | `GND`           |
+| 3   | SET   | Not connected   |
+| 4   | RXD   | `D6`            |
+| 5   | TXD   | `D7`            |
+| 6   | RESET | Not connected   |
+| 7   | NC    | Do not connect  |
+| 8   | NC    | Do not connect  |
 
 Wire colours vary and some cables reverse the order. Follow each wire from the
 sensor's socket with a multimeter before soldering. The sensor's RXD receives
@@ -45,14 +42,14 @@ from the board and its TXD sends to the board. Source: "Pin Definition" in the
 
 Match the names printed on the module, since the pin order varies:
 
-| Module pin       | XIAO ESP32C6 | ESP32-C3 Super Mini |
-|:-----------------|:-------------|:--------------------|
-| `VCC`/`VIN`      | `3V3`        | `3V3`               |
-| `GND`            | `GND`        | `GND`               |
-| `SCL`/`SCK`      | `D5`         | `GPIO1`             |
-| `SDA`/`SDI`      | `D4`         | `GPIO0`             |
-| `CSB` (6 pins)   | `3V3`        | `3V3`               |
-| `SDO` (6 pins)   | `GND`        | `GND`               |
+| Module pin       | XIAO ESP32C6 |
+|:-----------------|:-------------|
+| `VCC`/`VIN`      | `3V3`        |
+| `GND`            | `GND`        |
+| `SCL`/`SCK`      | `D5`         |
+| `SDA`/`SDI`      | `D4`         |
+| `CSB` (6 pins)   | `3V3`        |
+| `SDO` (6 pins)   | `GND`        |
 
 Modules with four pins have no `CSB` or `SDO`, so skip those rows. On modules with
 six pins, `CSB` to `3V3` selects I2C, and `SDO` to `GND` gives address `0x76`.
@@ -63,16 +60,16 @@ Only a real `BME280` (chip ID `0x60`) is accepted, not a `BMP280`.
 
 ### TFT connector
 
-| Module pin          | XIAO ESP32C6  | ESP32-C3 Super Mini |
-|:--------------------|:--------------|:--------------------|
-| `GND`               | `GND`         | `GND`               |
-| `VCC`               | `3V3`         | `3V3`               |
-| `CLK`/`SCK`         | `D8`          | `GPIO9`             |
-| `SDI (MOSI)`        | `D10`         | `GPIO8`             |
-| `RESET`             | `D0`          | `GPIO6`             |
-| `DC`                | `D1`          | `GPIO7`             |
-| `BLK`/`LED`         | `D2`          | `GPIO10`            |
-| `SDO (MISO)`        | Not connected | Not connected       |
+| Module pin          | XIAO ESP32C6  |
+|:--------------------|:--------------|
+| `GND`               | `GND`         |
+| `VCC`               | `3V3`         |
+| `CLK`/`SCK`         | `D8`          |
+| `SDI (MOSI)`        | `D10`         |
+| `RESET`             | `D0`          |
+| `DC`                | `D1`          |
+| `BLK`/`LED`         | `D2`          |
+| `SDO (MISO)`        | Not connected |
 
 ### Seeed XIAO ESP32C6
 
@@ -131,7 +128,7 @@ board and are not on the pin header.
    ./scripts/configure-wifi.py
    ```
 
-4. Build and flash. The script detects the board:
+4. Build and flash:
 
    ```bash
    WIFI=1 ./upload.sh
@@ -140,7 +137,6 @@ board and are not on the pin header.
 | Variation                      | Command                               |
 |:-------------------------------|:--------------------------------------|
 | External antenna connected     | `ANTENNA=external WIFI=1 ./upload.sh` |
-| Board not detected as a XIAO   | `BOARD=c6 WIFI=1 ./upload.sh`         |
 | Offline, without Wi-Fi or MQTT | `./upload.sh`                         |
 | Several serial ports           | `WIFI=1 ./upload.sh PORT`             |
 
@@ -222,105 +218,9 @@ flowchart LR
   D2 --> TLED
 ```
 
-### ESP32-C3 Super Mini
-
-ESP32-C3 Super Mini side:
-
-`Left side:` `5V`, `GND`, `3V3`, `GPIO4`, `GPIO3`, `GPIO2`, `GPIO1`, `GPIO0`  
-`Right side:` `GPIO5`, `GPIO6`, `GPIO7`, `GPIO8`, `GPIO9`, `GPIO10`, `GPIO20`, `GPIO21`
-
-| ESP32-C3 pin | Connects to                              | Notes                           |
-|:---------------|:---------------------------------------|:--------------------------------|
-| `5V`           | PMS5003 pin 1 `VCC`                    | PMS5003 power (5V)              |
-| `GND`          | PMS5003 pin 2 `GND`, BME280 and TFT `GND` | Shared ground                   |
-| `GPIO2`        | PMS5003 pin 5 `TXD`                    | UART1 RX                        |
-| `GPIO3`        | PMS5003 pin 4 `RXD`                    | UART1 TX (wake/active commands) |
-| `3V3`          | BME280 `VIN/VCC`, TFT `VCC`            | 3.3V rail                       |
-| `GPIO0`        | BME280 `SDA`                           | I2C SDA                         |
-| `GPIO1`        | BME280 `SCL`                           | I2C SCL                         |
-| `GPIO5`        | Not connected                          | TFT CS, not used by this module |
-| `GPIO6`        | TFT `RESET`                            | Display reset                   |
-| `GPIO7`        | TFT `DC`                               | Data/command                    |
-| `GPIO8`        | TFT `SDI(MOSI)`                        | SPI MOSI                        |
-| `GPIO9`        | TFT `SCK`                              | SPI SCK                         |
-| `GPIO10`       | TFT `LED`                              | Backlight enable (active high)  |
-
-#### Mermaid wiring overview
-
-```mermaid
-flowchart LR
-  subgraph ESP32[ESP32-C3 Super Mini]
-    E5V[5V]
-    E33[3V3]
-    EGND[GND]
-    G0[GPIO0 SDA]
-    G1[GPIO1 SCL]
-    G3[GPIO3 UART TX]
-    G2[GPIO2 UART RX]
-    G6[GPIO6 TFT RST]
-    G7[GPIO7 TFT DC]
-    G8[GPIO8 TFT MOSI]
-    G9[GPIO9 TFT SCK]
-    G10[GPIO10 TFT LED]
-  end
-
-  subgraph HUB[Perfboard - 3 rails]
-    B5[5V rail]
-    B33[3V3 rail]
-    BG[GND rail]
-  end
-
-  E5V --> B5
-  E33 --> B33
-  EGND --> BG
-
-  subgraph PMS[PMS5003 connector]
-    PVCC[1 VCC 5V]
-    PGND[2 GND]
-    PRX[4 RXD]
-    PTX[5 TXD]
-  end
-
-  B5 --> PVCC
-  BG --> PGND
-  G3 -->|to sensor| PRX
-  G2 ---|from sensor| PTX
-
-  subgraph BME[BME280]
-    BVCC[VCC 3V3]
-    BGND[GND]
-    BSDA[SDA]
-    BSCL[SCL]
-  end
-
-  B33 --> BVCC
-  BG --> BGND
-  G0 --- BSDA
-  G1 --- BSCL
-
-  subgraph TFT[TFT 2.8in ILI9341]
-    TVCC[VCC 3V3]
-    TGND[GND]
-    TRST[RESET]
-    TDC[DC]
-    TMOSI[SDI MOSI]
-    TSCK[SCK]
-    TLED[LED]
-    TMISO[SDO MISO not connected]
-  end
-
-  B33 --> TVCC
-  BG --> TGND
-  G6 --> TRST
-  G7 --> TDC
-  G8 --> TMOSI
-  G9 --> TSCK
-  G10 --> TLED
-```
-
 ### TFT module pins not used by firmware
 
-- `CS`: this 8-pin module has no such pin, so leave `D9` (XIAO) or `GPIO5` (Super Mini) unconnected. If your module does have a display `CS` pin, connect it to that board pin, which the firmware drives as chip select
+- `CS`: this 8-pin module has no such pin, so leave `D9` unconnected. If your module does have a display `CS` pin, connect it to that board pin, which the firmware drives as chip select
 - `SDO(MISO)` (display readback)
 - `T_CLK`, `T_CS`, `T_DIN`, `T_DO`, `T_IRQ` (touch controller)
 - SD-card pins (`SD_CS`, `SD_MOSI`, `SD_MISO`, `SD_SCK`)
@@ -437,25 +337,17 @@ the display continues updating and that the entities recover on reconnection.
 ## Toolchain setup (once)
 
 ```bash
-rustup toolchain install stable --component rustfmt,clippy --target riscv32imc-unknown-none-elf,riscv32imac-unknown-none-elf
+rustup toolchain install stable --component rustfmt,clippy --target riscv32imac-unknown-none-elf
 cargo +stable install espflash --locked
 ```
 
 ## Build
 
-`upload.sh` builds for the connected board. Building by hand defaults to the XIAO ESP32C6:
+`upload.sh` builds and flashes. To build without flashing:
 
 ```bash
 cargo build --locked --release
 ```
-
-For the ESP32-C3 Super Mini:
-
-```bash
-cargo build --locked --release --target riscv32imc-unknown-none-elf --no-default-features --features esp32c3
-```
-
-The same options work with `--manifest-path wifi/Cargo.toml`.
 
 ## Verification
 
@@ -465,7 +357,6 @@ Run the library tests on your development machine. Cargo defaults to the board t
 cargo test --locked --lib --target "$(rustc -vV | sed -n 's/^host: //p')"
 cargo fmt --check
 cargo clippy --locked --release -- -D warnings
-cargo clippy --locked --release --target riscv32imc-unknown-none-elf --no-default-features --features esp32c3 -- -D warnings
 bash -n upload.sh
 ```
 
@@ -480,16 +371,13 @@ With multiple serial ports, select one explicitly, e.g. `./upload.sh /dev/cu.usb
 If a new board is not detected, hold `BOOT` while plugging in USB and release it
 afterwards. Then flash again.
 
-The script asks the connected board which chip it has and picks the matching build.
-Set `BOARD=c3` or `BOARD=c6` to skip the detection.
-
 ### White display
 
 A lit but white display has power and backlight but has not understood the setup.
 The log cannot show this, because the display never answers. Unplug USB and check
 each wire from the module to the board with a multimeter: `CLK`, `SDI`, `RESET` and
-`DC`, using the [TFT connector](#tft-connector) table. On the XIAO, use the printed
-`D` labels, not GPIO numbers: `D8` is the clock, while `GPIO8` is data on the Super Mini.
+`DC`, using the [TFT connector](#tft-connector) table. Use the printed
+`D` labels, not GPIO numbers: `D8` is the clock, not `GPIO8`.
 
 Then try a slower display clock:
 
@@ -506,4 +394,4 @@ Check startup with each sensor absent, then reconnect and allow a minute for rec
 
 ## Graphics timing
 
-Build with `cargo build --release --locked --features graphics-bench` (XIAO ESP32C6) and flash that binary directly with `espflash flash --monitor --chip esp32c6 --port PORT target/riscv32imac-unknown-none-elf/release/env-mon-pms5003`. Replace PORT with the serial device. The optional startup sequence draws synthetic values and logs elapsed microseconds including SPI transfers. It measures single marker jumps without animation, including the redraw of the arc when the band changes. Run `./upload.sh` afterwards to restore the normal build. The largest text field uses approximately 12 KiB of temporary pixel storage. No full-screen buffer is allocated.
+Build with `cargo build --release --locked --features graphics-bench` and flash that binary directly with `espflash flash --monitor --chip esp32c6 --port PORT target/riscv32imac-unknown-none-elf/release/env-mon-pms5003`. Replace PORT with the serial device. The optional startup sequence draws synthetic values and logs elapsed microseconds including SPI transfers. It measures single marker jumps without animation, including the redraw of the arc when the band changes. Run `./upload.sh` afterwards to restore the normal build. The largest text field uses approximately 12 KiB of temporary pixel storage. No full-screen buffer is allocated.

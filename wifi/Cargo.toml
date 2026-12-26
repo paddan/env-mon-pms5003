@@ -12,47 +12,27 @@ test = false
 bench = false
 
 [features]
-default = ["esp32c6"]
-# Select exactly one board. See upload.sh for the matching targets.
-esp32c3 = [
-    "env-mon-pms5003/esp32c3",
-    "esp-bootloader-esp-idf/esp32c3",
-    "esp-hal/esp32c3",
-    "esp-println/esp32c3",
-    "esp-radio/esp32c3",
-    "esp-rtos/esp32c3",
-    "esp-storage/esp32c3",
-]
-esp32c6 = [
-    "env-mon-pms5003/esp32c6",
-    "esp-bootloader-esp-idf/esp32c6",
-    "esp-hal/esp32c6",
-    "esp-println/esp32c6",
-    "esp-radio/esp32c6",
-    "esp-rtos/esp32c6",
-    "esp-storage/esp32c6",
-]
 graphics-bench = []
-# XIAO ESP32C6 only: use the U.FL connector instead of the built-in antenna.
-external-antenna = ["esp32c6"]
+# Use the U.FL connector instead of the built-in antenna.
+external-antenna = []
 
 [profile.release]
 opt-level = "s"
 
 [dependencies]
-env-mon-pms5003 = { path = "..", default-features = false }
+env-mon-pms5003 = { path = ".." }
 bme280 = "0.5"
 embedded-hal = "1.0"
 embedded-hal-bus = "0.3"
-esp-bootloader-esp-idf = "0.4"
-esp-println = "0.16"
+esp-bootloader-esp-idf = { version = "0.4", features = ["esp32c6"] }
+esp-println = { version = "0.16", features = ["esp32c6"] }
 log = "0.4"
 mipidsi = "0.10"
 panic-halt = "1.0"
-esp-hal = { version = "=1.0.0", features = ["unstable"] }
-esp-radio = { version = "=0.17.0", features = ["wifi", "smoltcp", "unstable"] }
-esp-rtos = { version = "=0.2.0", features = ["esp-radio", "esp-alloc"] }
+esp-hal = { version = "=1.0.0", features = ["esp32c6", "unstable"] }
+esp-radio = { version = "=0.17.0", features = ["esp32c6", "wifi", "smoltcp", "unstable"] }
+esp-rtos = { version = "=0.2.0", features = ["esp32c6", "esp-radio", "esp-alloc"] }
 esp-alloc = "0.9"
-esp-storage = "0.8.1"
+esp-storage = { version = "0.8.1", features = ["esp32c6"] }
 embedded-storage = "0.3"
 smoltcp = { version = "0.12", default-features = false, features = ["alloc", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-dhcpv4"] }

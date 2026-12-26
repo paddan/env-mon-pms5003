@@ -201,6 +201,8 @@ The marker moves linearly within each band, using the thresholds of the pollutan
 
 All on-screen labels are in **Swedish**.
 
+Text uses antialiased glyphs rasterized from Fira Sans (SIL Open Font License, see `src/display/font/OFL.txt`). To change sizes or characters, edit and run `scripts/generate-fonts.py`, which needs Pillow and the font files.
+
 ## Home Assistant via MQTT
 
 The standard build runs offline. The Wi-Fi build uses the same polling loop and

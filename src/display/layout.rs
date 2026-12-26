@@ -48,7 +48,7 @@ pub(super) const LABELS: [LabelCfg; 8] = [
     label(8, 194, "Partiklar per 0,1 liter"),
     label(8, 238, "PM2.5 senaste dygnet"),
     label(8, 308, "-24 h"),
-    label(221, 308, "nu"),
+    label(219, 308, "nu"),
 ];
 
 pub(super) const LINE_X: (i32, i32) = (8, 232);
@@ -87,17 +87,17 @@ const fn centered(area: Rectangle, text_y: i32, font: FontToken) -> FieldCfg {
         suffix: "",
     }
 }
-pub(super) const FIELD_AVERAGE: FieldCfg = centered(rect(80, 75, 80, 26), 75, FontToken::Huge);
-pub(super) const FIELD_AVERAGE_LABEL: FieldCfg = centered(rect(60, 103, 120, 12), 104, LABEL_FONT);
-pub(super) const FIELD_STATUS: FieldCfg = centered(rect(8, 116, 224, 27), 122, FontToken::Bold);
+pub(super) const FIELD_AVERAGE: FieldCfg = centered(rect(90, 75, 60, 25), 75, FontToken::Huge);
+pub(super) const FIELD_AVERAGE_LABEL: FieldCfg = centered(rect(60, 100, 120, 14), 101, LABEL_FONT);
+pub(super) const FIELD_STATUS: FieldCfg = centered(rect(27, 114, 186, 28), 122, FontToken::Bold);
 
 // Particles
 const fn particle(x: i32, y: i32, w: u32, suffix: &'static str) -> FieldCfg {
     FieldCfg {
         area: rect(x, y, w, 21),
-        text_y: y,
+        text_y: y + 2,
         align: Align::Left,
-        font: FontToken::Bold,
+        font: FontToken::Value,
         suffix,
     }
 }
@@ -114,14 +114,14 @@ pub(super) const CHART_PITCH: i32 = 3;
 pub(super) const CHART_BAR_W: i32 = 2;
 pub(super) const CHART_BASE_Y: i32 = 306;
 pub(super) const CHART_H: i32 = 52;
-const fn caption(area: Rectangle, align: Align) -> FieldCfg {
+const fn caption(area: Rectangle, text_y: i32, align: Align) -> FieldCfg {
     FieldCfg {
         area,
-        text_y: area.top_left.y + 1,
+        text_y,
         align,
         font: LABEL_FONT,
         suffix: "",
     }
 }
-pub(super) const FIELD_COVERAGE: FieldCfg = caption(rect(136, 237, 96, 12), Align::Right);
-pub(super) const FIELD_PEAK: FieldCfg = caption(rect(50, 307, 140, 12), Align::Center);
+pub(super) const FIELD_COVERAGE: FieldCfg = caption(rect(126, 236, 107, 14), 238, Align::Right);
+pub(super) const FIELD_PEAK: FieldCfg = caption(rect(50, 307, 140, 13), 308, Align::Center);

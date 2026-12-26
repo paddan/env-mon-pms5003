@@ -460,7 +460,6 @@ dependencies = [
  "micromath",
  "mipidsi",
  "panic-halt",
- "u8g2-fonts",
 ]
 
 [[package]]
@@ -1530,15 +1529,6 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
-
-[[package]]
-name = "u8g2-fonts"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a356264f326cc2a2d0c4e11cfe6b46388a58e2835888aed7f58e43ea25a9e228"
-dependencies = [
- "embedded-graphics-core",
-]
 
 [[package]]
 name = "ufmt-write"

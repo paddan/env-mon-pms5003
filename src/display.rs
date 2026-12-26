@@ -8,12 +8,12 @@ use embedded_graphics::{
 use heapless::String;
 
 mod buffer;
+mod font;
 mod gauge;
 mod layout;
-mod text;
+use font::{cap_height, draw_text, text_width};
 use gauge::{band_color, band_text_color, draw_gauge_scale, update_marker};
 use layout::{Align, FieldCfg};
-use text::{cap_height, draw_text, text_width};
 
 use crate::{
     air_quality::{
@@ -42,6 +42,8 @@ enum FontToken {
     Small,
     Large,
     Bold,
+    /// Digits only.
+    Value,
     /// Digits only.
     Huge,
 }
@@ -220,6 +222,16 @@ where
     }
 }
 
+/// Blends a colour onto the black background.
+fn scale_color(color: DisplayColor, alpha: u8) -> DisplayColor {
+    let a = alpha as u16;
+    DisplayColor::new(
+        ((color.r() as u16 * a) / 255) as u8,
+        ((color.g() as u16 * a) / 255) as u8,
+        ((color.b() as u16 * a) / 255) as u8,
+    )
+}
+
 // EN 16798-1:2019 Category II: 20-26 °C
 fn climate_color_temp(temperature_c_x10: i16) -> DisplayColor {
     if temperature_c_x10 < 200 {
@@ -294,7 +306,7 @@ where
     let mut average = String::<16>::new();
     let (label, status, color) = match aqi {
         Some(aqi) => {
-            let _ = write!(average, "{}", aqi.value);
+            let _ = write!(average, "{}", aqi.value.min(999));
             let label = match aqi.pollutant {
                 Pollutant::Pm25 => "PM2.5 dygn, µg/m³",
                 Pollutant::Pm10 => "PM10 dygn, µg/m³",
@@ -443,7 +455,7 @@ fn update_field<D>(
         return;
     }
     // Composed in RAM and sent once to avoid flicker. Fits the status field.
-    let mut buffer = buffer::Buffer::<6048, 27>::new(field.area);
+    let mut buffer = buffer::Buffer::<6272, 28>::new(field.area);
     draw_field(&mut buffer, field, text, color);
     buffer.send_all(display);
     *drawn = String::try_from(text).ok().map(|text| (text, color));
@@ -458,7 +470,8 @@ where
     let x = match field.align {
         Align::Left => left,
         Align::Center => left + free / 2,
-        Align::Right => left + free,
+        // One pixel for antialiased edges past the advance width.
+        Align::Right => left + free - 1,
     };
     let baseline = field.text_y + cap_height(field.font);
     draw_text(display, Point::new(x, baseline), field.font, color, text);
@@ -594,7 +607,7 @@ mod tests {
             (layout::FIELD_TEMP, "-12,3 °C"),
             (layout::FIELD_HUM, "100 %"),
             (layout::FIELD_PRESSURE, "1100 hPa"),
-            (layout::FIELD_AVERAGE, "1000"),
+            (layout::FIELD_AVERAGE, "999"),
             (layout::FIELD_AVERAGE_LABEL, "PM2.5 dygn, µg/m³"),
             (layout::FIELD_STATUS, "INGEN DATA"),
             (layout::FIELD_PM1, "888"),

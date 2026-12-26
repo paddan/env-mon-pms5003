@@ -9,7 +9,7 @@ use super::{
         GAUGE_BAND_W, GAUGE_CENTER, GAUGE_RADIUS, GAUGE_START_DEG, GAUGE_SWEEP_DEG, MARKER_BASE_R,
         MARKER_HALF_W, MARKER_TIP_R,
     },
-    DisplayCache, DisplayColor, BG_COLOR, TEXT_WHITE,
+    scale_color, DisplayCache, DisplayColor, BG_COLOR, TEXT_WHITE,
 };
 
 const BANDS: usize = 6;
@@ -198,15 +198,6 @@ fn round_to_i32(v: f32) -> i32 {
     } else {
         (v - 0.5) as i32
     }
-}
-
-fn scale_color(color: DisplayColor, alpha: u8) -> DisplayColor {
-    let a = alpha as u16;
-    DisplayColor::new(
-        ((color.r() as u16 * a) / 255) as u8,
-        ((color.g() as u16 * a) / 255) as u8,
-        ((color.b() as u16 * a) / 255) as u8,
-    )
 }
 
 #[cfg(test)]

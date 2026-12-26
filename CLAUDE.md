@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-`no_std` ESP32-C3 firmware (Rust, RISC-V `riscv32imc-unknown-none-elf`) that reads a PMS5003 particulate sensor over UART1 and a BME280 over I2C, and renders an air-quality dashboard on a 2.8" ILI9341 SPI TFT. See `README.md` for the full wiring diagram and EU-AQI / EN 16798-1 colour bands the firmware mirrors on screen — those tables are the source of truth, do not invent thresholds.
+`no_std` ESP32-C6 firmware (Rust, RISC-V `riscv32imac-unknown-none-elf`) that reads a PMS5003 particulate sensor over UART1 and a BME280 over I2C, and renders an air-quality dashboard on a 2.8" ILI9341 SPI TFT. See `README.md` for the full wiring diagram and EU-AQI / EN 16798-1 colour bands the firmware mirrors on screen — those tables are the source of truth, do not invent thresholds.
 
 All on-screen labels are in **Swedish** (see `air_quality::level_text_sv`). Keep that locale when editing display strings.
 

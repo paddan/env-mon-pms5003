@@ -2,8 +2,8 @@
 set -euo pipefail
 
 PORT="${1:-${PORT:-}}"
-CHIP="esp32c3"
-TARGET="riscv32imc-unknown-none-elf"
+CHIP="esp32c6"
+TARGET="riscv32imac-unknown-none-elf"
 BIN="target/${TARGET}/release/env-mon-pms5003"
 
 detect_serial_port() {
@@ -56,7 +56,11 @@ if [[ -z "$PORT" ]]; then
 fi
 
 if [[ "${WIFI:-0}" == 1 ]]; then
-  cargo build --manifest-path wifi/Cargo.toml --release --locked
+  if [[ "${ANTENNA:-internal}" == external ]]; then
+    cargo build --manifest-path wifi/Cargo.toml --release --locked --features external-antenna
+  else
+    cargo build --manifest-path wifi/Cargo.toml --release --locked
+  fi
   BIN="wifi/$BIN"
 else
   cargo build --release --locked

@@ -93,16 +93,33 @@ fn main() -> ! {
     let mut delay = Delay::new();
 
     // ===== Pin map =====
-    let pms_rx = peripherals.GPIO2;
-    let pms_tx = peripherals.GPIO3;
-    let bme_sda = peripherals.GPIO0;
-    let bme_scl = peripherals.GPIO1;
-    let tft_sck = peripherals.GPIO9;
-    let tft_mosi = peripherals.GPIO8;
-    let tft_cs = peripherals.GPIO5;
-    let tft_rst = peripherals.GPIO6;
-    let tft_dc = peripherals.GPIO7;
-    let tft_led = peripherals.GPIO10;
+    // Seeed XIAO ESP32C6, board labels in the comments. D3 is free.
+    let pms_rx = peripherals.GPIO17; // D7
+    let pms_tx = peripherals.GPIO16; // D6
+    let bme_sda = peripherals.GPIO22; // D4
+    let bme_scl = peripherals.GPIO23; // D5
+    let tft_sck = peripherals.GPIO19; // D8
+    let tft_mosi = peripherals.GPIO18; // D10
+    let tft_cs = peripherals.GPIO20; // D9
+    let tft_rst = peripherals.GPIO0; // D0
+    let tft_dc = peripherals.GPIO1; // D1
+    let tft_led = peripherals.GPIO2; // D2
+
+    // The board's RF switch: GPIO3 low enables it, GPIO14 selects the antenna
+    // (low = built in, high = U.FL connector). Neither pin is on the header.
+    #[cfg(wifi)]
+    let _antenna = (
+        Output::new(peripherals.GPIO3, Level::Low, OutputConfig::default()),
+        Output::new(
+            peripherals.GPIO14,
+            if cfg!(feature = "external-antenna") {
+                Level::High
+            } else {
+                Level::Low
+            },
+            OutputConfig::default(),
+        ),
+    );
 
     let uart_config = UartConfig::default().with_baudrate(9_600);
     let mut pms_uart = Uart::new(peripherals.UART1, uart_config)
@@ -208,7 +225,7 @@ fn main() -> ! {
     #[cfg(wifi)]
     let radio = {
         use esp_hal::interrupt::software::SoftwareInterruptControl;
-        esp_alloc::heap_allocator!(size: 72 * 1024);
+        esp_alloc::heap_allocator!(size: 100 * 1024);
         let interrupts = SoftwareInterruptControl::new(peripherals.SW_INTERRUPT);
         esp_rtos::start(timers.timer0, interrupts.software_interrupt0);
         esp_radio::init().ok()

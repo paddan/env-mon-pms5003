@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-This repository builds a single `no_std` Rust firmware binary for the ESP32-C3. The polling loop, pin assignments, and timing constants live in `src/main.rs`. Keep the wiring table in `README.md` in sync with pin changes.
+This repository builds a single `no_std` Rust firmware binary for the Seeed XIAO ESP32C6. The polling loop, pin assignments, and timing constants live in `src/main.rs`. Keep the wiring table in `README.md` in sync with pin changes.
 
 - `src/pms5003.rs` and `src/bme280.rs` handle UART and I2C sensor communication.
 - `src/pm_rolling.rs` maintains 24-hour particulate averages. `src/air_quality.rs` maps readings to air quality levels.
@@ -13,7 +13,7 @@ This repository builds a single `no_std` Rust firmware binary for the ESP32-C3. 
 
 Install the pinned `esp` toolchain with `espup install` and install the flasher with `cargo +stable install espflash --locked`. Run `source ~/export-esp.sh` before invoking Cargo directly.
 
-- `cargo build` builds debug firmware for `riscv32imc-unknown-none-elf`.
+- `cargo build` builds debug firmware for `riscv32imac-unknown-none-elf`.
 - `cargo build --release` builds optimized firmware without flashing.
 - `./upload.sh` builds release firmware, flashes the connected board, and opens the serial monitor. Override port detection with `PORT=/dev/cu.usbmodemXXX ./upload.sh`.
 

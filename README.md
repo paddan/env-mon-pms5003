@@ -1,6 +1,6 @@
-# ESP32-C3 Super Mini + PMS5003 + BME280 + 2.8in TFT (Rust)
+# XIAO ESP32C6 + PMS5003 + BME280 + 2.8in TFT (Rust)
 
-`no_std` ESP32-C3 firmware using:
+`no_std` ESP32-C6 firmware using:
 
 - `PMS5003` over UART1 for PM readings
 - `BME280` over I2C for temperature, humidity, pressure
@@ -8,45 +8,67 @@
 
 ## Clear Wiring Diagram
 
-ESP32-C3 Super Mini side:
+Use the labels printed on the board (`D0`–`D10`). They differ from the GPIO
+numbers in the code. Seen from above with the USB port up:
 
-`Left side:` `5V`, `GND`, `3V3`, `GPIO4`, `GPIO3`, `GPIO2`, `GPIO1`, `GPIO0`  
-`Right side:` `GPIO5`, `GPIO6`, `GPIO7`, `GPIO8`, `GPIO9`, `GPIO10`, `GPIO20`, `GPIO21`
+```text
+              USB-C
+           ┌─────────┐
+TFT RESET  │ D0   5V │  PMS5003 VCC
+TFT DC     │ D1  GND │  shared ground
+TFT LED    │ D2  3V3 │  BME280 VCC, TFT VCC
+(free)     │ D3  D10 │  TFT SDI (MOSI)
+BME280 SDA │ D4   D9 │  leave unconnected
+BME280 SCL │ D5   D8 │  TFT SCK
+PMS RXD    │ D6   D7 │  PMS TXD
+           └─────────┘
+```
 
-| ESP32-C3 pin | Connects to                              | Notes                           |
-|:---------------|:---------------------------------------|:--------------------------------|
-| `5V`           | PMS5003 `VCC`                          | PMS5003 power (5V)              |
-| `GND`          | PMS5003 `GND`, BME280 `GND`, TFT `GND` | Shared ground                   |
-| `GPIO2`        | PMS5003 `TXD`                          | UART1 RX                        |
-| `GPIO3`        | PMS5003 `RXD`                          | UART1 TX (wake/active commands) |
-| `3V3`          | BME280 `VIN/VCC`, TFT `VCC`            | 3.3V rail                       |
-| `GPIO0`        | BME280 `SDA`                           | I2C SDA                         |
-| `GPIO1`        | BME280 `SCL`                           | I2C SCL                         |
-| `GPIO5`        | Not connected                          | Dummy CS in firmware only       |
-| `GPIO6`        | TFT `RESET`                            | Display reset                   |
-| `GPIO7`        | TFT `DC`                               | Data/command                    |
-| `GPIO8`        | TFT `SDI(MOSI)`                        | SPI MOSI                        |
-| `GPIO9`        | TFT `SCK`                              | SPI SCK                         |
-| `GPIO10`       | TFT `LED`                              | Backlight enable (active high)  |
+| Board pin | GPIO     | Connects to                            | Notes                           |
+|:----------|:---------|:---------------------------------------|:--------------------------------|
+| `5V`      | -        | PMS5003 `VCC`                          | PMS5003 power (5V from USB)     |
+| `GND`     | -        | PMS5003 `GND`, BME280 `GND`, TFT `GND` | Shared ground                   |
+| `3V3`     | -        | BME280 `VIN/VCC`, TFT `VCC`            | 3.3V rail                       |
+| `D0`      | `GPIO0`  | TFT `RESET`                            | Display reset                   |
+| `D1`      | `GPIO1`  | TFT `DC`                               | Data/command                    |
+| `D2`      | `GPIO2`  | TFT `LED`/`BLK`                        | Backlight enable (active high)  |
+| `D3`      | `GPIO21` | Not connected                          | Free                            |
+| `D4`      | `GPIO22` | BME280 `SDA`                           | I2C SDA                         |
+| `D5`      | `GPIO23` | BME280 `SCL`                           | I2C SCL                         |
+| `D6`      | `GPIO16` | PMS5003 `RXD`                          | UART1 TX (wake/active commands) |
+| `D7`      | `GPIO17` | PMS5003 `TXD`                          | UART1 RX                        |
+| `D8`      | `GPIO19` | TFT `SCK`/`CLK`                        | SPI SCK                         |
+| `D9`      | `GPIO20` | Not connected                          | Dummy CS in firmware only       |
+| `D10`     | `GPIO18` | TFT `SDI(MOSI)`                        | SPI MOSI                        |
+
+Do not swap `D6` and `D7`. The chip's boot messages come out on `D6`, which
+must not meet the sensor's output.
+
+### Antenna
+
+The board has a built-in antenna and a U.FL connector for an external 2.4 GHz
+antenna. The firmware uses the built-in one unless you flash with
+`ANTENNA=external WIFI=1 ./upload.sh`. Without an antenna in the connector that
+build has very poor reception. `GPIO3` and `GPIO14` control the switch on the
+board and are not on the pin header.
 
 ### Mermaid wiring overview
 
 ```mermaid
 flowchart LR
-  subgraph ESP32[ESP32-C3 Super Mini]
+  subgraph ESP32[XIAO ESP32C6]
     E5V[5V]
     E33[3V3]
     EGND[GND]
-    G0[GPIO0 SDA]
-    G1[GPIO1 SCL]
-    G2[GPIO2 UART RX]
-    G3[GPIO3 UART TX]
-    G5[GPIO5 dummy CS]
-    G6[GPIO6 TFT RST]
-    G7[GPIO7 TFT DC]
-    G8[GPIO8 TFT MOSI]
-    G9[GPIO9 TFT SCK]
-    G10[GPIO10 TFT LED]
+    D0[D0 TFT RST]
+    D1[D1 TFT DC]
+    D2[D2 TFT LED]
+    D4[D4 SDA]
+    D5[D5 SCL]
+    D6[D6 UART TX]
+    D7[D7 UART RX]
+    D8[D8 TFT SCK]
+    D10[D10 TFT MOSI]
   end
 
   subgraph HUB[Perfboard - 3 rails]
@@ -68,8 +90,8 @@ flowchart LR
 
   B5 --> PVCC
   BG --> PGND
-  PTX --> G2
-  G3 --> PRX
+  PTX --> D7
+  D6 --> PRX
 
   subgraph BME[BME280]
     BVCC[VCC 3V3]
@@ -80,8 +102,8 @@ flowchart LR
 
   B33 --> BVCC
   BG --> BGND
-  G0 --- BSDA
-  G1 --- BSCL
+  D4 --- BSDA
+  D5 --- BSCL
 
   subgraph TFT[TFT 2.8in ILI9341]
     TVCC[VCC 3V3]
@@ -96,12 +118,11 @@ flowchart LR
 
   B33 --> TVCC
   BG --> TGND
-  G5 -. not connected .-> TFT
-  G6 --> TRST
-  G7 --> TDC
-  G8 --> TMOSI
-  G9 --> TSCK
-  G10 --> TLED
+  D0 --> TRST
+  D1 --> TDC
+  D10 --> TMOSI
+  D8 --> TSCK
+  D2 --> TLED
 ```
 
 ### TFT connector order (module side)
@@ -121,26 +142,26 @@ Use this mapping:
 
 - `GND` -> ESP `GND`
 - `VCC` -> ESP `3V3`
-- `CLK` -> ESP `GPIO9`
-- `RESET` -> ESP `GPIO6`
-- `DC` -> ESP `GPIO7`
-- `SDI (MOSI)` / `MOSI` -> ESP `GPIO8`
-- `BLK` -> ESP `GPIO10`
+- `CLK` -> ESP `D8`
+- `RESET` -> ESP `D0`
+- `DC` -> ESP `D1`
+- `SDI (MOSI)` / `MOSI` -> ESP `D10`
+- `BLK` -> ESP `D2`
 - `SDO (MISO)` -> not connected (not used by firmware)
 
 ### TFT module pins not used by firmware
 
-- `CS` (not present on this module; firmware keeps a dummy `CS` on `GPIO5`, leave it unconnected)
+- `CS` (not present on this module; firmware keeps a dummy `CS` on `D9`, leave it unconnected)
 - `SDO(MISO)` (display readback)
 - `T_CLK`, `T_CS`, `T_DIN`, `T_DO`, `T_IRQ` (touch controller)
 - SD-card pins (`SD_CS`, `SD_MOSI`, `SD_MISO`, `SD_SCK`)
 
 ### PMS5003 8-pin connector mapping (sensor-side)
 
-- `PIN1 VCC` -> ESP32-C3 Super Mini `5V`
-- `PIN2 GND` -> ESP32-C3 Super Mini `GND`
-- `PIN4 RX` -> ESP32-C3 Super Mini `GPIO3` (optional but recommended)
-- `PIN5 TX` -> ESP32-C3 Super Mini `GPIO2`
+- `PIN1 VCC` -> XIAO ESP32C6 `5V`
+- `PIN2 GND` -> XIAO ESP32C6 `GND`
+- `PIN4 RX` -> XIAO ESP32C6 `D6` (optional but recommended)
+- `PIN5 TX` -> XIAO ESP32C6 `D7`
 - `PIN3 SET`, `PIN6 RESET`, `PIN7/8 NC` -> leave unconnected
 
 If your PMS cable has no markings:
@@ -148,8 +169,8 @@ If your PMS cable has no markings:
 - Use your known reference first: `PIN1 = 5V`, `PIN2 = GND`.
 - Then count pins in the same direction from `PIN1/PIN2`:
   - `PIN3 = SET` (leave unconnected)
-  - `PIN4 = RX` (connect to ESP `GPIO3`)
-  - `PIN5 = TX` (connect to ESP `GPIO2`)
+  - `PIN4 = RX` (connect to ESP `D6`)
+  - `PIN5 = TX` (connect to ESP `D7`)
   - `PIN6 = RESET` (leave unconnected)
   - `PIN7 = NC` (leave unconnected)
   - `PIN8 = NC` (leave unconnected)
@@ -212,7 +233,7 @@ a separate Cargo manifest and lockfile so offline builds need no radio crates.
 Use a 2.4 GHz WPA2 network with DHCP and enable MQTT discovery in Home Assistant
 on the same broker (default prefix `homeassistant`).
 
-The ESP32-C3 has no Zigbee radio. If you already use Zigbee2MQTT, you can
+The firmware uses Wi-Fi only, not the board's Zigbee radio. If you already use Zigbee2MQTT, you can
 reuse its MQTT broker. If you use ZHA alone, configure a broker such as
 Mosquitto and connect the Home Assistant MQTT integration to it.
 
@@ -222,7 +243,7 @@ code when Wi-Fi fails.
 
 ### Store the Wi-Fi and MQTT settings on the board
 
-The settings live in the board's own flash memory (the `nvs` partition), not in
+A new board needs its own settings. They live in the board's flash memory (the `nvs` partition), not in
 the firmware. Enter them once with the board connected over USB:
 
 ```bash
@@ -271,7 +292,7 @@ the display continues updating and that the entities recover on reconnection.
 ## Toolchain setup (once)
 
 ```bash
-rustup toolchain install stable --component rustfmt,clippy --target riscv32imc-unknown-none-elf
+rustup toolchain install stable --component rustfmt,clippy --target riscv32imac-unknown-none-elf
 cargo +stable install espflash --locked
 ```
 
@@ -300,10 +321,13 @@ With multiple serial ports, select one explicitly, e.g. `./upload.sh /dev/cu.usb
 ./upload.sh
 ```
 
+If a new board is not detected, hold `BOOT` while plugging in USB and release it
+afterwards. Then flash again.
+
 ### Board checks
 
 Check startup with each sensor absent, then reconnect and allow a minute for recovery. Interrupt each data stream for 30 seconds and verify placeholders replace stale readings. Confirm the coverage label clears and the marker returns on recovery. Check for overlap and flicker during minute refreshes, then run without USB logging for 48 hours and check uptime after reconnecting.
 
 ## Graphics timing
 
-Build with `cargo build --release --locked --features graphics-bench` and flash that binary directly with `espflash flash --monitor --chip esp32c3 --port PORT target/riscv32imc-unknown-none-elf/release/env-mon-pms5003`. Replace PORT with the serial device. The optional startup sequence draws synthetic values and logs elapsed microseconds including SPI transfers. It measures single marker jumps without animation, including the redraw of the arc when the band changes. Run `./upload.sh` afterwards to restore the normal build. The largest text field uses approximately 12 KiB of temporary pixel storage. No full-screen buffer is allocated.
+Build with `cargo build --release --locked --features graphics-bench` and flash that binary directly with `espflash flash --monitor --chip esp32c6 --port PORT target/riscv32imac-unknown-none-elf/release/env-mon-pms5003`. Replace PORT with the serial device. The optional startup sequence draws synthetic values and logs elapsed microseconds including SPI transfers. It measures single marker jumps without animation, including the redraw of the arc when the band changes. Run `./upload.sh` afterwards to restore the normal build. The largest text field uses approximately 12 KiB of temporary pixel storage. No full-screen buffer is allocated.

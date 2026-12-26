@@ -13,6 +13,8 @@ bench = false
 
 [features]
 graphics-bench = []
+# Use the U.FL connector instead of the built-in antenna.
+external-antenna = []
 
 [profile.release]
 opt-level = "s"
@@ -22,15 +24,15 @@ env-mon-pms5003 = { path = ".." }
 bme280 = "0.5"
 embedded-hal = "1.0"
 embedded-hal-bus = "0.3"
-esp-bootloader-esp-idf = { version = "0.4", features = ["esp32c3"] }
-esp-println = { version = "0.16", features = ["esp32c3"] }
+esp-bootloader-esp-idf = { version = "0.4", features = ["esp32c6"] }
+esp-println = { version = "0.16", features = ["esp32c6"] }
 log = "0.4"
 mipidsi = "0.10"
 panic-halt = "1.0"
-esp-hal = { version = "=1.0.0", features = ["esp32c3", "unstable"] }
-esp-radio = { version = "=0.17.0", features = ["esp32c3", "wifi", "smoltcp", "unstable"] }
-esp-rtos = { version = "=0.2.0", features = ["esp32c3", "esp-radio", "esp-alloc"] }
+esp-hal = { version = "=1.0.0", features = ["esp32c6", "unstable"] }
+esp-radio = { version = "=0.17.0", features = ["esp32c6", "wifi", "smoltcp", "unstable"] }
+esp-rtos = { version = "=0.2.0", features = ["esp32c6", "esp-radio", "esp-alloc"] }
 esp-alloc = "0.9"
-esp-storage = { version = "0.8.1", features = ["esp32c3"] }
+esp-storage = { version = "0.8.1", features = ["esp32c6"] }
 embedded-storage = "0.3"
 smoltcp = { version = "0.12", default-features = false, features = ["alloc", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-dhcpv4"] }

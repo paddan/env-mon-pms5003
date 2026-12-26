@@ -29,21 +29,23 @@ PETG, 0,4 mm munstycke, 0,2 mm lager, fyra vägglinjer och 20 % fyllning. Delarn
 2. Ändra annars HoleX, HoleY, LcdThick, WindowW, WindowH eller WindowMargin i Luft72-XIAO.sc. Displayhålen tål cirka 0,6 mm fel åt varje håll med M2-skruv.
 3. Exportera och skriv ut Base, Front och XiaoClamp ur Luft72-XIAO.sc.
 
-## Ändra luftslitsarna
+## Ändra måtten
 
-Varje rad slitsar är en slits och ett mönster. Ändra antal, avstånd och slitsbredd med parametrarna nedan. Raden hålls centrerad.
+Allt viktigt styrs av parametrar i Luft72-XIAO.sc. Slitsraderna hålls centrerade när de ändras.
 
-| Rad | Antal | Avstånd | Bredd |
-|:----|:------|:--------|:------|
-| Sensorns utblås | OutletCount | OutletPitch | OutletSlot |
-| Sensorns insug | InletCount | InletPitch | InletSlot |
-| Botten | FloorCount | FloorPitch | FloorSlot |
-| Klimatfackets sidor | BayCount | BayPitch | BaySlot |
-| Varmluft ut | WarmCount | WarmPitch | WarmSlot |
+| Parameter | Styr |
+|:----------|:-----|
+| W, H, Depth, Wall, FrontT | lådans yttermått och väggar |
+| CornerR, Bevel | hörnradie och alla fasade kanter |
+| SlotWidth, SlotPitch | bredd och delning för alla luftslitsar |
+| SlotCount, BaySlots, FloorSlots | antal slitsar vid sensor och varmluft, vid klimatfacket och i botten |
+| HoleX, HoleY, LcdThick, WindowW, WindowH, WindowMargin | skärmen |
+| ShelfTop, PmsTape | hyllan som sensorn står på och tejpen bakom den |
+| XiaoX, XiaoY, XiaoL, ShieldH, PadGap, UsbW, UsbH | XIAO-kortet, klämman och USB-öppningen |
 
 ## Montering
 
-- **PMS5003:** etiketten framåt och luftöppningarna mot höger vägg, de små insugshålen nedåt. Ställ sensorn på de två klackarna och fäst den mot bakväggen med nanotejp. Täck inga lufthål. Metallhöljet är jordat och får inte röra andra ledare. Dra kabeln uppåt eller framåt, för det är knappt 8 mm till XIAO-kortet.
+- **PMS5003:** etiketten framåt och luftöppningarna mot höger vägg, de små insugshålen nedåt. Ställ sensorn på hyllan och fäst den mot bakväggen med nanotejp. Täck inga lufthål. Metallhöljet är jordat och får inte röra andra ledare. Dra kabeln uppåt eller framåt, för det är knappt 8 mm till XIAO-kortet.
 - **XIAO:** löd ledningarna först. Lägg kortet på blocket med komponentsidan uppåt och skjut in USB-kontakten i hålet. Sätt cirka 1 mm nanotejp eller skumtejp under klämmans arm, skjut in den över radiomodulen och skruva fast den med en M3 × 12 försänkt plastskruv. Dra bara tills klämman ligger an.
 - **BME280:** fäst kortets överkant på klacken i bottenfacket, med tejp eller en skruv i något av de två hålen på 2,1 mm. Håll sensorn fri. Dra ledningarna genom urtaget i hyllan.
 - **Display:** stiftlisten nedåt. Fäst med fyra M2 × 5 självgängande skruvar. Dra löst, så att glaset inte belastas.

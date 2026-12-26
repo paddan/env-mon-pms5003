@@ -8,7 +8,8 @@
 
 ## Wiring
 
-Follow the section for your board. The sensors and the display are the same.
+Follow the section for your board: [Seeed XIAO ESP32C6](#seeed-xiao-esp32c6) or
+[ESP32-C3 Super Mini](#esp32-c3-super-mini). The sensors and the display are the same.
 
 ### Seeed XIAO ESP32C6
 
@@ -55,6 +56,35 @@ antenna. The firmware uses the built-in one unless you flash with
 `ANTENNA=external WIFI=1 ./upload.sh`. Without an antenna in the connector that
 build has very poor reception. `GPIO3` and `GPIO14` control the switch on the
 board and are not on the pin header.
+
+#### Get started with the XIAO ESP32C6
+
+1. Install the tools once, see [Toolchain setup](#toolchain-setup-once).
+2. Wire the board as above and connect it to the computer over USB.
+3. Store the Wi-Fi and MQTT settings on the board. This is needed once per
+   board, so a new XIAO needs it even if the old board had the settings:
+
+   ```bash
+   ./scripts/configure-wifi.py
+   ```
+
+4. Build and flash. The script detects the board:
+
+   ```bash
+   WIFI=1 ./upload.sh
+   ```
+
+| Variation                      | Command                               |
+|:-------------------------------|:--------------------------------------|
+| External antenna connected     | `ANTENNA=external WIFI=1 ./upload.sh` |
+| Board not detected as a XIAO   | `BOARD=c6 WIFI=1 ./upload.sh`         |
+| Offline, without Wi-Fi or MQTT | `./upload.sh`                         |
+| Several serial ports           | `WIFI=1 ./upload.sh PORT`             |
+
+If the computer does not find the board at all, hold `BOOT` while plugging in
+USB, release it and flash again. The startup screen shows whether the sensors,
+Wi-Fi and MQTT work. More details are under
+[Home Assistant via MQTT](#home-assistant-via-mqtt).
 
 #### Mermaid wiring overview
 

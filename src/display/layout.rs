@@ -25,8 +25,6 @@ pub(super) struct FieldCfg {
     pub text_y: i32,
     pub align: Align,
     pub font: FontToken,
-    /// Small caption following the value on its baseline.
-    pub suffix: &'static str,
 }
 
 const fn rect(x: i32, y: i32, w: u32, h: u32) -> Rectangle {
@@ -40,11 +38,16 @@ const fn label(x: i32, y: i32, text: &'static str) -> LabelCfg {
 pub(super) const LABEL_FONT: FontToken = FontToken::Small;
 
 // Static labels
-pub(super) const LABELS: [LabelCfg; 8] = [
+pub(super) const LABELS: [LabelCfg; 13] = [
     label(8, 3, "Temp"),
     label(96, 3, "Fukt"),
     label(162, 3, "Tryck"),
+    label(8, 150, "PM1"),
+    label(86, 150, "PM2.5"),
+    label(164, 150, "PM10"),
     label(206, 150, "µg/m³"),
+    label(8, 194, "PM0.3"),
+    label(128, 194, "PM0.5"),
     label(199, 194, "antal/dl"),
     label(8, 238, "PM2.5 senaste dygnet"),
     label(8, 308, "-24 h"),
@@ -61,7 +64,6 @@ const fn climate(x: i32, w: u32) -> FieldCfg {
         text_y: 17,
         align: Align::Left,
         font: FontToken::Large,
-        suffix: "",
     }
 }
 pub(super) const FIELD_TEMP: FieldCfg = climate(8, 80);
@@ -84,7 +86,6 @@ const fn centered(area: Rectangle, text_y: i32, font: FontToken) -> FieldCfg {
         text_y,
         align: Align::Center,
         font,
-        suffix: "",
     }
 }
 pub(super) const FIELD_AVERAGE: FieldCfg = centered(rect(90, 75, 60, 25), 75, FontToken::Huge);
@@ -92,21 +93,19 @@ pub(super) const FIELD_AVERAGE_LABEL: FieldCfg = centered(rect(60, 100, 120, 14)
 pub(super) const FIELD_STATUS: FieldCfg = centered(rect(27, 114, 186, 28), 122, FontToken::Bold);
 
 // Particles
-const fn particle(x: i32, y: i32, w: u32, suffix: &'static str) -> FieldCfg {
+const fn particle(x: i32, y: i32, w: u32) -> FieldCfg {
     FieldCfg {
         area: rect(x, y, w, 21),
         text_y: y + 2,
         align: Align::Left,
         font: FontToken::Value,
-        suffix,
     }
 }
-pub(super) const FIELD_PM1: FieldCfg = particle(8, 165, 78, "PM1");
-pub(super) const FIELD_PM25: FieldCfg = particle(86, 165, 78, "PM2.5");
-pub(super) const FIELD_PM10: FieldCfg = particle(164, 165, 76, "PM10");
-pub(super) const FIELD_PM03: FieldCfg = particle(8, 209, 112, "PM0.3");
-pub(super) const FIELD_PM05: FieldCfg = particle(128, 209, 112, "PM0.5");
-pub(super) const SUFFIX_GAP: i32 = 4;
+pub(super) const FIELD_PM1: FieldCfg = particle(8, 165, 78);
+pub(super) const FIELD_PM25: FieldCfg = particle(86, 165, 78);
+pub(super) const FIELD_PM10: FieldCfg = particle(164, 165, 76);
+pub(super) const FIELD_PM03: FieldCfg = particle(8, 209, 112);
+pub(super) const FIELD_PM05: FieldCfg = particle(128, 209, 112);
 
 // 24 h chart
 pub(super) const CHART_X: i32 = 12;
@@ -120,7 +119,6 @@ const fn caption(area: Rectangle, text_y: i32, align: Align) -> FieldCfg {
         text_y,
         align,
         font: LABEL_FONT,
-        suffix: "",
     }
 }
 pub(super) const FIELD_COVERAGE: FieldCfg = caption(rect(126, 236, 107, 14), 238, Align::Right);

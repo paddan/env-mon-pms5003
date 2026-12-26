@@ -475,19 +475,6 @@ where
     };
     let baseline = field.text_y + cap_height(field.font);
     draw_text(display, Point::new(x, baseline), field.font, color, text);
-
-    // Extreme values need the whole cell, so the caption gives way to them.
-    let needed = layout::SUFFIX_GAP + text_width(layout::LABEL_FONT, field.suffix);
-    if !field.suffix.is_empty() && needed <= free {
-        let x = left + text_width(field.font, text) + layout::SUFFIX_GAP;
-        draw_text(
-            display,
-            Point::new(x, baseline),
-            layout::LABEL_FONT,
-            LABEL_COLOR,
-            field.suffix,
-        );
-    }
 }
 
 #[cfg(test)]
@@ -628,19 +615,6 @@ mod tests {
             let mut clipped = Screen::new();
             update_field(&mut clipped, &mut None, field, label, TEXT_WHITE);
             assert!(all.pixels == clipped.pixels, "clipped {label}");
-        }
-    }
-
-    #[test]
-    fn captions_are_shown_for_normal_values() {
-        for (field, value) in [
-            (layout::FIELD_PM25, "888"),
-            (layout::FIELD_PM10, "888"),
-            (layout::FIELD_PM03, "65535"),
-        ] {
-            let mut screen = Screen::new();
-            draw_field(&mut screen, field, value, TEXT_WHITE);
-            assert!(screen.pixels.contains(&LABEL_COLOR), "{}", field.suffix);
         }
     }
 }

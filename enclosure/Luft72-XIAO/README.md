@@ -22,7 +22,7 @@ Lådan är bara kontrollerad digitalt. Passform, luftflöde och temperatur är i
 
 ## Utskrift
 
-PETG, 0,4 mm munstycke, 0,2 mm lager, fyra vägglinjer och 20 % fyllning. Filerna ligger rätt vända och behöver inget stöd. De längsta bryggorna är 3,4 mm. Spärren över XIAO-kortet sticker ut 2 mm.
+PETG, 0,4 mm munstycke, 0,2 mm lager, fyra vägglinjer och 20 % fyllning. Filerna ligger rätt vända och behöver inget stöd. De längsta bryggorna är 3,4 mm. Stoppet framför XIAO-kortet sticker ut 2 mm.
 
 1. Skriv ut TestDisplay.stl och TestXiao.stl först. Kontrollera att displaykortets fyra hål träffar stolparna, att glaset går fritt mellan dem, att hela bilden syns och att en USB-kabel går i botten.
 2. Ändra annars HoleX, HoleY, LcdThick, WindowW, WindowH eller WindowMargin i Luft72-XIAO.sc. Displayhålen tål cirka 0,6 mm fel åt varje håll med M2-skruv.
@@ -31,7 +31,7 @@ PETG, 0,4 mm munstycke, 0,2 mm lager, fyra vägglinjer och 20 % fyllning. Filern
 ## Montering
 
 - **PMS5003:** etiketten framåt och luftöppningarna mot höger vägg, de små insugshålen nedåt. Ställ sensorn på de två klackarna och fäst den mot bakväggen med nanotejp. Täck inga lufthål. Metallhöljet är jordat och får inte röra andra ledare. Dra kabeln uppåt eller framåt, för det är knappt 8 mm till XIAO-kortet.
-- **XIAO:** sätt 1 mm dubbelhäftande skumtejp på tungan. Komponentsidan ska vara uppåt och USB bakåt. Tryck in kortet under spärren. Löd ledningarna först.
+- **XIAO:** sätt 1 mm dubbelhäftande skumtejp på tungan. Komponentsidan ska vara uppåt och USB bakåt. Löd ledningarna först. Luta in USB-kontakten i hålet och tryck ner framkanten bakom stoppet. Bara tejpen håller kortet när kabeln dras ut.
 - **BME280:** fäst kortets överkant på klacken i bottenfacket, med tejp eller en skruv i något av de två hålen på 2,1 mm. Håll sensorn fri. Dra ledningarna genom urtaget i hyllan.
 - **Display:** stiftlisten nedåt. Fäst med fyra M2 × 5 självgängande skruvar. Dra löst, så att glaset inte belastas.
 - **Front:** fyra M3 × 12 försänkta plastskruvar.

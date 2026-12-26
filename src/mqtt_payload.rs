@@ -9,11 +9,6 @@ use crate::{
     pms_parser::Pms5003Reading,
 };
 
-pub const MONITOR_NAME: &str = match option_env!("MONITOR_NAME") {
-    Some(name) => name,
-    None => "Miljömonitor",
-};
-
 pub const PUBLISH_INTERVAL_SECS: u64 = 10;
 pub const EXPIRE_AFTER_SECS: u64 = 30;
 
@@ -216,11 +211,8 @@ impl<'a> Discovery<'a> {
         Ok(topic)
     }
 
-    pub fn config_payload(&self, sensor: &Sensor) -> Result<String<768>, fmt::Error> {
-        self.config_with_name(sensor, MONITOR_NAME)
-    }
-
-    fn config_with_name(&self, sensor: &Sensor, name: &str) -> Result<String<768>, fmt::Error> {
+    /// `name` must be free of quotes, backslashes and control characters.
+    pub fn config_payload(&self, sensor: &Sensor, name: &str) -> Result<String<768>, fmt::Error> {
         let mut out = String::new();
         write!(out, "{{\"name\":\"{}\",\"unique_id\":\"{}_{}\",\"state_topic\":\"{}\",\"availability_topic\":\"{}\",\"expire_after\":{},\"value_template\":\"{{{{ value_json.{} }}}}\",\"device\":{{\"identifiers\":[\"{}\"],\"name\":\"{name}\",\"model\":\"PMS5003 + BME280\"}}", sensor.name, self.node, sensor.key, self.state_topic()?, self.availability_topic()?, EXPIRE_AFTER_SECS, sensor.key, self.node)?;
         if let Some(unit) = sensor.unit {
@@ -319,8 +311,8 @@ mod tests {
     fn changing_monitor_name_preserves_entity_identity() {
         let d = Discovery::new("envmon-123456789abc").unwrap();
         for sensor in SENSORS {
-            let a = d.config_with_name(sensor, "Förrådet").unwrap();
-            let b = d.config_with_name(sensor, "Kontoret").unwrap();
+            let a = d.config_payload(sensor, "Förrådet").unwrap();
+            let b = d.config_payload(sensor, "Kontoret").unwrap();
             assert!(a.contains(r#""name":"Förrådet""#));
             assert_eq!(a.as_str().replace("Förrådet", "Kontoret"), b.as_str());
         }
@@ -335,7 +327,7 @@ mod tests {
         );
         for sensor in SENSORS {
             assert!(discovery.config_topic(sensor).unwrap().ends_with("/config"));
-            let config = discovery.config_payload(sensor).unwrap();
+            let config = discovery.config_payload(sensor, "Miljömonitor").unwrap();
             let mut template = String::<64>::new();
             write!(template, "{{{{ value_json.{} }}}}", sensor.key).unwrap();
             assert!(config.contains(template.as_str()));

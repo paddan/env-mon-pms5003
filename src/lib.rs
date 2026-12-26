@@ -3,6 +3,7 @@
 extern crate std;
 pub mod air_quality;
 pub mod bme280;
+pub mod config;
 pub mod display;
 pub mod mqtt;
 pub mod mqtt_payload;

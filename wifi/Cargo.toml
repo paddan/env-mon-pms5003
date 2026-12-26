@@ -31,4 +31,6 @@ esp-hal = { version = "=1.0.0", features = ["esp32c3", "unstable"] }
 esp-radio = { version = "=0.17.0", features = ["esp32c3", "wifi", "smoltcp", "unstable"] }
 esp-rtos = { version = "=0.2.0", features = ["esp32c3", "esp-radio", "esp-alloc"] }
 esp-alloc = "0.9"
+esp-storage = { version = "0.8.1", features = ["esp32c3"] }
+embedded-storage = "0.3"
 smoltcp = { version = "0.12", default-features = false, features = ["alloc", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-dhcpv4"] }

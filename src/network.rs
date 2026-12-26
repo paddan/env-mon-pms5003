@@ -3,6 +3,7 @@ extern crate alloc;
 
 use self::alloc::vec;
 use env_mon_pms5003::{
+    config::NetworkConfig,
     mqtt::{Publisher, MAX_PACKET},
     mqtt_payload::Snapshot,
 };
@@ -26,7 +27,7 @@ pub struct Network<'a> {
     dhcp: SocketHandle,
     tcp: SocketHandle,
     broker: (Ipv4Address, u16),
-    publisher: Publisher,
+    publisher: Publisher<'a>,
     linked: bool,
     wifi_retry: u64,
     tcp_retry: u64,
@@ -34,21 +35,15 @@ pub struct Network<'a> {
 }
 
 impl<'a> Network<'a> {
-    pub fn new(radio: &'a esp_radio::Controller<'a>, peripheral: WIFI<'a>) -> Option<Self> {
-        let [a, b, c, d] = env!("MQTT_IP")
-            .parse::<core::net::Ipv4Addr>()
-            .ok()?
-            .octets();
-        let port = option_env!("MQTT_PORT").unwrap_or("1883").parse().ok()?;
-        if port == 0
-            || (option_env!("MQTT_PASSWORD").is_some() && option_env!("MQTT_USER").is_none())
-        {
-            return None;
-        }
+    pub fn new(
+        radio: &'a esp_radio::Controller<'a>,
+        peripheral: WIFI<'a>,
+        settings: &NetworkConfig<'a>,
+    ) -> Option<Self> {
         let (mut controller, interfaces) = wifi::new(radio, peripheral, Default::default()).ok()?;
         let client = ClientConfig::default()
-            .with_ssid(env!("WIFI_SSID").try_into().ok()?)
-            .with_password(env!("WIFI_PASSWORD").try_into().ok()?);
+            .with_ssid(settings.ssid.into())
+            .with_password(settings.wifi_password.into());
         controller.set_config(&ModeConfig::Client(client)).ok()?;
         controller.start().ok()?;
 
@@ -72,8 +67,8 @@ impl<'a> Network<'a> {
             sockets,
             dhcp,
             tcp,
-            broker: (Ipv4Address::new(a, b, c, d), port),
-            publisher: Publisher::new(mac),
+            broker: (settings.broker, settings.port),
+            publisher: Publisher::new(mac, settings.monitor_name, settings.login),
             linked: false,
             wifi_retry: 0,
             tcp_retry: 0,
@@ -166,12 +161,7 @@ impl<'a> Network<'a> {
             }
         }
         if socket.send_capacity() - socket.send_queue() >= MAX_PACKET {
-            match self.publisher.next(
-                now,
-                snapshot,
-                option_env!("MQTT_USER"),
-                option_env!("MQTT_PASSWORD"),
-            ) {
+            match self.publisher.next(now, snapshot) {
                 Ok(Some(packet)) => {
                     if socket.send_slice(&packet) != Ok(packet.len()) {
                         return false;

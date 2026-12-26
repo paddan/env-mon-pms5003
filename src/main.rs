@@ -29,6 +29,9 @@ use mipidsi::{
 };
 use panic_halt as _;
 
+#[cfg(wifi)]
+use env_mon_pms5003::config;
+
 use env_mon_pms5003::pms5003::Startup;
 use env_mon_pms5003::{
     air_quality::AqiReading,
@@ -151,6 +154,24 @@ fn main() -> ! {
         }
     };
 
+    #[cfg(wifi)]
+    let mut record = [0; config::RECORD_SIZE];
+    #[cfg(wifi)]
+    let settings = {
+        // Read before the radio starts, since flash access stalls the CPU cache.
+        let mut flash = esp_storage::FlashStorage::new(peripherals.FLASH);
+        if embedded_storage::ReadStorage::read(&mut flash, config::FLASH_OFFSET, &mut record)
+            .is_err()
+        {
+            log::warn!("Could not read network settings from flash");
+        }
+        config::NetworkConfig::parse(&record)
+    };
+    #[cfg(wifi)]
+    if settings.is_none() {
+        log::warn!("No network settings stored. Run scripts/configure-wifi.py");
+    }
+
     let timers = TimerGroup::new(peripherals.TIMG0);
     #[cfg(wifi)]
     let radio = {
@@ -163,9 +184,10 @@ fn main() -> ! {
     #[cfg(wifi)]
     let mut network = radio
         .as_ref()
-        .and_then(|radio| network::Network::new(radio, peripherals.WIFI));
+        .zip(settings.as_ref())
+        .and_then(|(radio, settings)| network::Network::new(radio, peripherals.WIFI, settings));
     #[cfg(wifi)]
-    if network.is_none() {
+    if settings.is_some() && network.is_none() {
         log::warn!("Network initialization failed, continuing offline");
     }
     let mut watchdog = timers.wdt;

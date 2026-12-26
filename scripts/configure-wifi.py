@@ -9,6 +9,7 @@ import getpass
 import glob
 import ipaddress
 import os
+import shutil
 import socket
 import struct
 import subprocess
@@ -100,6 +101,10 @@ def serial_port():
 
 def main():
     port = serial_port()
+    if not shutil.which("espflash"):
+        sys.exit("espflash hittades inte. Lägg till ~/.cargo/bin i PATH eller installera "
+                 "enligt README.")
+    print("Uppgifterna sparas först när alla frågor är besvarade.")
     print("Lösenorden visas inte när du skriver.")
     ssid = ask("Wi-Fi-namn (SSID, 2,4 GHz)", size(1, 32))
     wifi_password = ask("Wi-Fi-lösenord", size(8, 63), hidden=True)
@@ -114,7 +119,8 @@ def main():
             break
         print("  MQTT-servern svarar inte." if code is None
               else f"  MQTT-servern nekade inloggningen (kod {code}).")
-        if input("  Skriv in MQTT-uppgifterna igen? [J/n]: ").lower().startswith("n"):
+        if input("  Tryck Enter för att försöka igen, eller skriv s för att "
+                 "spara ändå: ").strip().lower() == "s":
             break
     name = ask("Monitorns namn [Miljömonitor]", monitor_name, default="Miljömonitor")
 
@@ -137,4 +143,4 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyboardInterrupt, EOFError):
-        sys.exit("\nAvbrutet.")
+        sys.exit("\nAvbrutet. Inga nya uppgifter sparades på kortet.")

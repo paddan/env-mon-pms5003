@@ -36,3 +36,11 @@ Build and check both boards after firmware changes. The ESP32-C3 lacks atomic re
 - `panic_halt` is the panic strategy — there is no unwinding or backtrace. Prefer `expect("…")` with a message describing the hardware-init step that failed (matches existing style in `main.rs`).
 - Heap-free: use `heapless::String` / fixed arrays. Do not introduce `alloc`.
 - Display colour constants are `Rgb565` literals (5/6/5 bit components, not 0–255). When adding a colour, follow the existing `DisplayColor::new(r5, g6, b5)` pattern in `display.rs`.
+
+## Enclosure models (SolidCraft)
+
+- Use as few operations as possible. Prefer a shell, a shared cut or one pattern over many separate features.
+- Make repeated features, such as air slots, screw holes and posts, as one seed feature plus a pattern. Never draw the copies one by one.
+- Drive sizes, counts and spacing with named parameters. Reuse a parameter where the same value applies.
+- After a change, rebuild with a few changed parameters and check for interference.
+- Do not commit STL files. Prints are exported from the `.sc` file.

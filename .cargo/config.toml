@@ -1,8 +1,7 @@
+# The default board is the XIAO ESP32C6. For the ESP32-C3 Super Mini, use upload.sh
+# or: --target riscv32imc-unknown-none-elf --no-default-features --features esp32c3
 [build]
 target = "riscv32imac-unknown-none-elf"
 
-[target.riscv32imac-unknown-none-elf]
+[target.'cfg(target_os = "none")']
 runner = "espflash flash --monitor"
-
-[env]
-MCU = "esp32c6"

@@ -124,7 +124,7 @@ def main():
     try:
         with os.fdopen(handle, "wb") as file:
             file.write(record)
-        command = ["espflash", "write-bin", "--chip", "esp32c6", "--port", port]
+        command = ["espflash", "write-bin", "--port", port]
         result = subprocess.run([*command, FLASH_OFFSET, path]).returncode
     finally:
         os.remove(path)

@@ -64,6 +64,11 @@ const PMS_STALE_TIMEOUT: Duration = Duration::from_secs(30);
 const BME_STALE_TIMEOUT: Duration = Duration::from_secs(30);
 const RETRY: Duration = Duration::from_secs(60);
 
+#[cfg(all(wifi, feature = "esp32c3"))]
+const RADIO_HEAP: usize = 72 * 1024;
+#[cfg(all(wifi, feature = "esp32c6"))]
+const RADIO_HEAP: usize = 100 * 1024;
+
 #[derive(Default, Debug)]
 struct Diagnostics {
     rejected: u32,
@@ -93,21 +98,45 @@ fn main() -> ! {
     let mut delay = Delay::new();
 
     // ===== Pin map =====
-    // Seeed XIAO ESP32C6, board labels in the comments. D3 is free.
-    let pms_rx = peripherals.GPIO17; // D7
-    let pms_tx = peripherals.GPIO16; // D6
-    let bme_sda = peripherals.GPIO22; // D4
-    let bme_scl = peripherals.GPIO23; // D5
-    let tft_sck = peripherals.GPIO19; // D8
-    let tft_mosi = peripherals.GPIO18; // D10
-    let tft_cs = peripherals.GPIO20; // D9
-    let tft_rst = peripherals.GPIO0; // D0
-    let tft_dc = peripherals.GPIO1; // D1
-    let tft_led = peripherals.GPIO2; // D2
+    // ESP32-C3 Super Mini.
+    #[cfg(feature = "esp32c3")]
+    let (pms_rx, pms_tx, bme_sda, bme_scl) = (
+        peripherals.GPIO2,
+        peripherals.GPIO3,
+        peripherals.GPIO0,
+        peripherals.GPIO1,
+    );
+    #[cfg(feature = "esp32c3")]
+    let (tft_sck, tft_mosi, tft_cs, tft_rst, tft_dc, tft_led) = (
+        peripherals.GPIO9,
+        peripherals.GPIO8,
+        peripherals.GPIO5,
+        peripherals.GPIO6,
+        peripherals.GPIO7,
+        peripherals.GPIO10,
+    );
 
-    // The board's RF switch: GPIO3 low enables it, GPIO14 selects the antenna
+    // Seeed XIAO ESP32C6, with the board's labels. D3 is free.
+    #[cfg(feature = "esp32c6")]
+    let (pms_rx, pms_tx, bme_sda, bme_scl) = (
+        peripherals.GPIO17, // D7
+        peripherals.GPIO16, // D6
+        peripherals.GPIO22, // D4
+        peripherals.GPIO23, // D5
+    );
+    #[cfg(feature = "esp32c6")]
+    let (tft_sck, tft_mosi, tft_cs, tft_rst, tft_dc, tft_led) = (
+        peripherals.GPIO19, // D8
+        peripherals.GPIO18, // D10
+        peripherals.GPIO20, // D9
+        peripherals.GPIO0,  // D0
+        peripherals.GPIO1,  // D1
+        peripherals.GPIO2,  // D2
+    );
+
+    // The XIAO's RF switch: GPIO3 low enables it, GPIO14 selects the antenna
     // (low = built in, high = U.FL connector). Neither pin is on the header.
-    #[cfg(wifi)]
+    #[cfg(all(wifi, feature = "esp32c6"))]
     let _antenna = (
         Output::new(peripherals.GPIO3, Level::Low, OutputConfig::default()),
         Output::new(
@@ -225,7 +254,7 @@ fn main() -> ! {
     #[cfg(wifi)]
     let radio = {
         use esp_hal::interrupt::software::SoftwareInterruptControl;
-        esp_alloc::heap_allocator!(size: 100 * 1024);
+        esp_alloc::heap_allocator!(size: RADIO_HEAP);
         let interrupts = SoftwareInterruptControl::new(peripherals.SW_INTERRUPT);
         esp_rtos::start(timers.timer0, interrupts.software_interrupt0);
         esp_radio::init().ok()

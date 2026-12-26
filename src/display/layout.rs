@@ -71,7 +71,7 @@ pub(super) const FIELD_HUM: FieldCfg = climate(96, 60);
 pub(super) const FIELD_PRESSURE: FieldCfg = climate(162, 76);
 
 // Gauge. The arc is a shallow slice of a large circle whose centre is lower down.
-pub(super) const GAUGE_CENTER: Point = Point::new(120, 188);
+pub(super) const GAUGE_CENTER: Point = Point::new(120, 184);
 pub(super) const GAUGE_RADIUS: i32 = 140;
 pub(super) const GAUGE_BAND_W: i32 = 14;
 pub(super) const GAUGE_START_DEG: f32 = 220.0;
@@ -88,9 +88,9 @@ const fn centered(area: Rectangle, text_y: i32, font: FontToken) -> FieldCfg {
         font,
     }
 }
-pub(super) const FIELD_AVERAGE: FieldCfg = centered(rect(90, 75, 60, 25), 75, FontToken::Huge);
-pub(super) const FIELD_AVERAGE_LABEL: FieldCfg = centered(rect(60, 100, 120, 14), 101, LABEL_FONT);
-pub(super) const FIELD_STATUS: FieldCfg = centered(rect(27, 114, 186, 28), 122, FontToken::Bold);
+pub(super) const FIELD_AVERAGE: FieldCfg = centered(rect(90, 71, 60, 25), 71, FontToken::Huge);
+pub(super) const FIELD_AVERAGE_LABEL: FieldCfg = centered(rect(60, 102, 120, 13), 103, LABEL_FONT);
+pub(super) const FIELD_STATUS: FieldCfg = centered(rect(27, 115, 186, 28), 123, FontToken::Bold);
 
 // Particles
 const fn particle(x: i32, y: i32, w: u32) -> FieldCfg {

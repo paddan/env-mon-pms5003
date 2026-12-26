@@ -2,7 +2,7 @@
 
 Bordslåda för ESP32-C3 Super Mini, PMS5003, BME280 och stående 2,8-tums TFT. Yttermått 118 × 104 × 43 mm utan skruvskallar. Radie 7 mm. Alla mått i mm.
 
-Lådan är ritad för Super Mini. Passningen för XIAO ESP32C6, särskilt USB-kontaktens läge, är inte kontrollerad.
+Lådan är ritad för Super Mini. För XIAO ESP32C6 finns [Luft72-XIAO](Luft72-XIAO/README.md).
 
 ## Utskrift
 

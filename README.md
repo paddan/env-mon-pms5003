@@ -42,7 +42,7 @@ PMS RXD    │ D6   D7 │  PMS TXD
 | `D6`      | `GPIO16` | PMS5003 `RXD`                          | UART1 TX (wake/active commands) |
 | `D7`      | `GPIO17` | PMS5003 `TXD`                          | UART1 RX                        |
 | `D8`      | `GPIO19` | TFT `SCK`/`CLK`                        | SPI SCK                         |
-| `D9`      | `GPIO20` | Not connected                          | Dummy CS in firmware only       |
+| `D9`      | `GPIO20` | Not connected                          | TFT CS, not used by this module |
 | `D10`     | `GPIO18` | TFT `SDI(MOSI)`                        | SPI MOSI                        |
 
 Do not swap `D6` and `D7`. The chip's boot messages come out on `D6`, which
@@ -145,7 +145,7 @@ ESP32-C3 Super Mini side:
 | `3V3`          | BME280 `VIN/VCC`, TFT `VCC`            | 3.3V rail                       |
 | `GPIO0`        | BME280 `SDA`                           | I2C SDA                         |
 | `GPIO1`        | BME280 `SCL`                           | I2C SCL                         |
-| `GPIO5`        | Not connected                          | Dummy CS in firmware only       |
+| `GPIO5`        | Not connected                          | TFT CS, not used by this module |
 | `GPIO6`        | TFT `RESET`                            | Display reset                   |
 | `GPIO7`        | TFT `DC`                               | Data/command                    |
 | `GPIO8`        | TFT `SDI(MOSI)`                        | SPI MOSI                        |
@@ -242,7 +242,7 @@ flowchart LR
 
 ### TFT module pins not used by firmware
 
-- `CS` (not present on this module; firmware keeps a dummy `CS` on `D9` or `GPIO5`, leave it unconnected)
+- `CS`: this 8-pin module has no such pin, so leave `D9` (XIAO) or `GPIO5` (Super Mini) unconnected. If your module does have a display `CS` pin, connect it to that board pin, which the firmware drives as chip select
 - `SDO(MISO)` (display readback)
 - `T_CLK`, `T_CS`, `T_DIN`, `T_DO`, `T_IRQ` (touch controller)
 - SD-card pins (`SD_CS`, `SD_MOSI`, `SD_MISO`, `SD_SCK`)

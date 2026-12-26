@@ -41,6 +41,39 @@ sensor's socket with a multimeter before soldering. The sensor's RXD receives
 from the board and its TXD sends to the board. Source: "Pin Definition" in the
 [Plantower PMS5003 data manual](https://cdn-shop.adafruit.com/product-files/3686/plantower-pms5003-manual_v2-3.pdf).
 
+### BME280 connector
+
+Match the names printed on the module, since the pin order varies:
+
+| Module pin       | XIAO ESP32C6 | ESP32-C3 Super Mini |
+|:-----------------|:-------------|:--------------------|
+| `VCC`/`VIN`      | `3V3`        | `3V3`               |
+| `GND`            | `GND`        | `GND`               |
+| `SCL`/`SCK`      | `D5`         | `GPIO1`             |
+| `SDA`/`SDI`      | `D4`         | `GPIO0`             |
+| `CSB` (6 pins)   | `3V3`        | `3V3`               |
+| `SDO` (6 pins)   | `GND`        | `GND`               |
+
+Modules with four pins have no `CSB` or `SDO`, so skip those rows. On modules with
+six pins, `CSB` to `3V3` selects I2C, and `SDO` to `GND` gives address `0x76`.
+`SDO` to `3V3` gives `0x77`, which also works because the firmware tries both.
+Many modules already have resistors for this, but wiring both pins is always safe.
+
+Only a real `BME280` (chip ID `0x60`) is accepted, not a `BMP280`.
+
+### TFT connector
+
+| Module pin          | XIAO ESP32C6  | ESP32-C3 Super Mini |
+|:--------------------|:--------------|:--------------------|
+| `GND`               | `GND`         | `GND`               |
+| `VCC`               | `3V3`         | `3V3`               |
+| `CLK`/`SCK`         | `D8`          | `GPIO9`             |
+| `SDI (MOSI)`        | `D10`         | `GPIO8`             |
+| `RESET`             | `D0`          | `GPIO6`             |
+| `DC`                | `D1`          | `GPIO7`             |
+| `BLK`/`LED`         | `D2`          | `GPIO10`            |
+| `SDO (MISO)`        | Not connected | Not connected       |
+
 ### Seeed XIAO ESP32C6
 
 Use the labels printed on the board (`D0`–`D10`). They differ from the GPIO
@@ -285,30 +318,12 @@ flowchart LR
   G10 --> TLED
 ```
 
-### TFT connector order (module side)
-
-| Module pin    | XIAO ESP32C6 | ESP32-C3 Super Mini |
-|:--------------|:-------------|:--------------------|
-| `GND`         | `GND`        | `GND`               |
-| `VCC`         | `3V3`        | `3V3`               |
-| `CLK`         | `D8`         | `GPIO9`             |
-| `SDI (MOSI)`  | `D10`        | `GPIO8`             |
-| `RESET`       | `D0`         | `GPIO6`             |
-| `DC`          | `D1`         | `GPIO7`             |
-| `BLK`         | `D2`         | `GPIO10`            |
-| `SDO (MISO)`  | -            | -                   |
-
 ### TFT module pins not used by firmware
 
 - `CS`: this 8-pin module has no such pin, so leave `D9` (XIAO) or `GPIO5` (Super Mini) unconnected. If your module does have a display `CS` pin, connect it to that board pin, which the firmware drives as chip select
 - `SDO(MISO)` (display readback)
 - `T_CLK`, `T_CS`, `T_DIN`, `T_DO`, `T_IRQ` (touch controller)
 - SD-card pins (`SD_CS`, `SD_MOSI`, `SD_MISO`, `SD_SCK`)
-
-### BME280 notes
-
-- Firmware probes both `0x76` and `0x77` automatically.
-- Only a real `BME280` (chip ID `0x60`) is accepted.
 
 ## What the firmware does
 

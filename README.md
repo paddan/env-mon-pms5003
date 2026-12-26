@@ -11,6 +11,36 @@
 Follow the section for your board: [Seeed XIAO ESP32C6](#seeed-xiao-esp32c6) or
 [ESP32-C3 Super Mini](#esp32-c3-super-mini). The sensors and the display are the same.
 
+### PMS5003 connector
+
+The connector is the same for both boards. Looking into the socket on the sensor,
+with the connector in the left half of the side:
+
+```text
+┌──────────────────────────────────────────────┐
+│   ┌─────────────────┐                        │
+│   │ 8 7 6 5 4 3 2 1 │                        │
+│   └─────────────────┘                        │
+└──────────────────────────────────────────────┘
+  corner            ↑ pin 1, nearest the middle of the sensor
+```
+
+| Pin | Name  | XIAO ESP32C6    | ESP32-C3 Super Mini |
+|:----|:------|:----------------|:--------------------|
+| 1   | VCC   | `5V`            | `5V`                |
+| 2   | GND   | `GND`           | `GND`               |
+| 3   | SET   | Not connected   | Not connected       |
+| 4   | RXD   | `D6`            | `GPIO3`             |
+| 5   | TXD   | `D7`            | `GPIO2`             |
+| 6   | RESET | Not connected   | Not connected       |
+| 7   | NC    | Do not connect  | Do not connect      |
+| 8   | NC    | Do not connect  | Do not connect      |
+
+Wire colours vary and some cables reverse the order. Follow each wire from the
+sensor's socket with a multimeter before soldering. The sensor's RXD receives
+from the board and its TXD sends to the board. Source: "Pin Definition" in the
+[Plantower PMS5003 data manual](https://cdn-shop.adafruit.com/product-files/3686/plantower-pms5003-manual_v2-3.pdf).
+
 ### Seeed XIAO ESP32C6
 
 Use the labels printed on the board (`D0`–`D10`). They differ from the GPIO
@@ -19,20 +49,20 @@ numbers in the code. Seen from above with the USB port up:
 ```text
               USB-C
            ┌─────────┐
-TFT RESET  │ D0   5V │  PMS5003 VCC
+TFT RESET  │ D0   5V │  PMS5003 pin 1 VCC
 TFT DC     │ D1  GND │  shared ground
 TFT LED    │ D2  3V3 │  BME280 VCC, TFT VCC
 (free)     │ D3  D10 │  TFT SDI (MOSI)
 BME280 SDA │ D4   D9 │  leave unconnected
 BME280 SCL │ D5   D8 │  TFT SCK
-PMS RXD    │ D6   D7 │  PMS TXD
+PMS 4 RXD  │ D6   D7 │  PMS5003 pin 5 TXD
            └─────────┘
 ```
 
 | Board pin | GPIO     | Connects to                            | Notes                           |
 |:----------|:---------|:---------------------------------------|:--------------------------------|
-| `5V`      | -        | PMS5003 `VCC`                          | PMS5003 power (5V from USB)     |
-| `GND`     | -        | PMS5003 `GND`, BME280 `GND`, TFT `GND` | Shared ground                   |
+| `5V`      | -        | PMS5003 pin 1 `VCC`                    | PMS5003 power (5V from USB)     |
+| `GND`     | -        | PMS5003 pin 2 `GND`, BME280 and TFT `GND` | Shared ground                   |
 | `3V3`     | -        | BME280 `VIN/VCC`, TFT `VCC`            | 3.3V rail                       |
 | `D0`      | `GPIO0`  | TFT `RESET`                            | Display reset                   |
 | `D1`      | `GPIO1`  | TFT `DC`                               | Data/command                    |
@@ -40,8 +70,8 @@ PMS RXD    │ D6   D7 │  PMS TXD
 | `D3`      | `GPIO21` | Not connected                          | Free                            |
 | `D4`      | `GPIO22` | BME280 `SDA`                           | I2C SDA                         |
 | `D5`      | `GPIO23` | BME280 `SCL`                           | I2C SCL                         |
-| `D6`      | `GPIO16` | PMS5003 `RXD`                          | UART1 TX (wake/active commands) |
-| `D7`      | `GPIO17` | PMS5003 `TXD`                          | UART1 RX                        |
+| `D6`      | `GPIO16` | PMS5003 pin 4 `RXD`                    | UART1 TX (wake/active commands) |
+| `D7`      | `GPIO17` | PMS5003 pin 5 `TXD`                    | UART1 RX                        |
 | `D8`      | `GPIO19` | TFT `SCK`/`CLK`                        | SPI SCK                         |
 | `D9`      | `GPIO20` | Not connected                          | TFT CS, not used by this module |
 | `D10`     | `GPIO18` | TFT `SDI(MOSI)`                        | SPI MOSI                        |
@@ -94,15 +124,15 @@ flowchart LR
     E5V[5V]
     E33[3V3]
     EGND[GND]
-    D0[D0 TFT RST]
-    D1[D1 TFT DC]
-    D2[D2 TFT LED]
     D4[D4 SDA]
     D5[D5 SCL]
     D6[D6 UART TX]
     D7[D7 UART RX]
-    D8[D8 TFT SCK]
+    D0[D0 TFT RST]
+    D1[D1 TFT DC]
     D10[D10 TFT MOSI]
+    D8[D8 TFT SCK]
+    D2[D2 TFT LED]
   end
 
   subgraph HUB[Perfboard - 3 rails]
@@ -115,17 +145,17 @@ flowchart LR
   E33 --> B33
   EGND --> BG
 
-  subgraph PMS[PMS5003]
-    PVCC[VCC 5V]
-    PGND[GND]
-    PTX[TXD]
-    PRX[RXD]
+  subgraph PMS[PMS5003 connector]
+    PVCC[1 VCC 5V]
+    PGND[2 GND]
+    PRX[4 RXD]
+    PTX[5 TXD]
   end
 
   B5 --> PVCC
   BG --> PGND
-  PTX --> D7
-  D6 --> PRX
+  D6 -->|to sensor| PRX
+  D7 ---|from sensor| PTX
 
   subgraph BME[BME280]
     BVCC[VCC 3V3]
@@ -168,10 +198,10 @@ ESP32-C3 Super Mini side:
 
 | ESP32-C3 pin | Connects to                              | Notes                           |
 |:---------------|:---------------------------------------|:--------------------------------|
-| `5V`           | PMS5003 `VCC`                          | PMS5003 power (5V)              |
-| `GND`          | PMS5003 `GND`, BME280 `GND`, TFT `GND` | Shared ground                   |
-| `GPIO2`        | PMS5003 `TXD`                          | UART1 RX                        |
-| `GPIO3`        | PMS5003 `RXD`                          | UART1 TX (wake/active commands) |
+| `5V`           | PMS5003 pin 1 `VCC`                    | PMS5003 power (5V)              |
+| `GND`          | PMS5003 pin 2 `GND`, BME280 and TFT `GND` | Shared ground                   |
+| `GPIO2`        | PMS5003 pin 5 `TXD`                    | UART1 RX                        |
+| `GPIO3`        | PMS5003 pin 4 `RXD`                    | UART1 TX (wake/active commands) |
 | `3V3`          | BME280 `VIN/VCC`, TFT `VCC`            | 3.3V rail                       |
 | `GPIO0`        | BME280 `SDA`                           | I2C SDA                         |
 | `GPIO1`        | BME280 `SCL`                           | I2C SCL                         |
@@ -192,9 +222,8 @@ flowchart LR
     EGND[GND]
     G0[GPIO0 SDA]
     G1[GPIO1 SCL]
-    G2[GPIO2 UART RX]
     G3[GPIO3 UART TX]
-    G5[GPIO5 dummy CS]
+    G2[GPIO2 UART RX]
     G6[GPIO6 TFT RST]
     G7[GPIO7 TFT DC]
     G8[GPIO8 TFT MOSI]
@@ -212,17 +241,17 @@ flowchart LR
   E33 --> B33
   EGND --> BG
 
-  subgraph PMS[PMS5003]
-    PVCC[VCC 5V]
-    PGND[GND]
-    PTX[TXD]
-    PRX[RXD]
+  subgraph PMS[PMS5003 connector]
+    PVCC[1 VCC 5V]
+    PGND[2 GND]
+    PRX[4 RXD]
+    PTX[5 TXD]
   end
 
   B5 --> PVCC
   BG --> PGND
-  PTX --> G2
-  G3 --> PRX
+  G3 -->|to sensor| PRX
+  G2 ---|from sensor| PTX
 
   subgraph BME[BME280]
     BVCC[VCC 3V3]
@@ -249,7 +278,6 @@ flowchart LR
 
   B33 --> TVCC
   BG --> TGND
-  G5 -. not connected .-> TFT
   G6 --> TRST
   G7 --> TDC
   G8 --> TMOSI
@@ -276,21 +304,6 @@ flowchart LR
 - `SDO(MISO)` (display readback)
 - `T_CLK`, `T_CS`, `T_DIN`, `T_DO`, `T_IRQ` (touch controller)
 - SD-card pins (`SD_CS`, `SD_MOSI`, `SD_MISO`, `SD_SCK`)
-
-### PMS5003 8-pin connector mapping (sensor-side)
-
-| Sensor pin              | XIAO ESP32C6 | ESP32-C3 Super Mini |
-|:------------------------|:-------------|:--------------------|
-| `PIN1 VCC`              | `5V`         | `5V`                |
-| `PIN2 GND`              | `GND`        | `GND`               |
-| `PIN3 SET`              | -            | -                   |
-| `PIN4 RX` (recommended) | `D6`         | `GPIO3`             |
-| `PIN5 TX`               | `D7`         | `GPIO2`             |
-| `PIN6 RESET`            | -            | -                   |
-| `PIN7`, `PIN8` NC       | -            | -                   |
-
-If your PMS cable has no markings, use `PIN1 = 5V` and `PIN2 = GND` as the
-reference and count the other pins in the same direction.
 
 ### BME280 notes
 

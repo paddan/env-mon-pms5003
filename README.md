@@ -201,7 +201,7 @@ The marker moves linearly within each band, using the thresholds of the pollutan
 
 All on-screen labels are in **Swedish**.
 
-Text uses antialiased glyphs rasterized from Fira Sans (SIL Open Font License, see `src/display/font/OFL.txt`). To change sizes or characters, edit and run `scripts/generate-fonts.py`, which needs Pillow and the font files.
+Large text uses antialiased glyphs rasterized from Fira Sans Bold (SIL Open Font License, see `src/display/font/OFL.txt`). To change sizes or characters, edit and run `scripts/generate-fonts.py`, which needs Pillow and the font file. Small labels and climate values use sharp one-bit Helvetica fonts from `u8g2-fonts`.
 
 ## Home Assistant via MQTT
 

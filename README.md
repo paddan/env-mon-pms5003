@@ -279,10 +279,25 @@ reference and count the other pins in the same direction.
   - Signal symbol at the top right in Wi-Fi builds: white when MQTT is connected, yellow when only Wi-Fi is, red without Wi-Fi. Four bars mean -55 dBm or better, three -67, two -75
   - EU AQI arc with six equally wide bands, driven by the 24 h PM2.5/PM10 average (worst band wins). The active band is lit and the 24 h average that set it is shown below
   - Air quality label in Swedish (see [EU AQI bands](#eu-aqi-bands) below)
-  - PM1.0 / PM2.5 / PM10 (ATM, raw latest frame)
+  - PM1.0 / PM2.5 / PM10 from the latest frame. PM2.5 is humidity compensated (see [Humidity compensation](#humidity-compensation) below), PM1.0 and PM10 are the sensor's raw ATM values
   - Particle counts per 0.1 litre (0.3, 0.5 µm bins)
   - PM2.5 chart of the last 24 hours in 20-minute bars coloured by EU AQI band, with the highest bar's value below. The chart starts empty after reset
   - Temperature and humidity, colour-coded by comfort level (see [Climate indicator colours](#climate-indicator-colours) below), and pressure
+
+## Humidity compensation
+
+The PMS5003 reads high in humid air. The firmware corrects PM2.5 with the US EPA
+formula for Plantower sensors (Barkjohn et al. 2021) and the BME280's humidity:
+
+```text
+PM2.5 = 0.524 × PM2.5 (CF1) − 0.0862 × RH + 5.75    (never below 0)
+```
+
+The display, 24-hour average, AQI, chart and MQTT all use the corrected value.
+The formula covers only PM2.5, so PM1.0 and PM10 stay raw and PM1.0 can read higher
+than PM2.5. Without a current humidity reading PM2.5 falls back to the sensor's ATM
+value. The serial log shows both raw and corrected values. The formula was fitted
+to outdoor air in the USA, so treat it as an approximation indoors.
 
 ## Climate indicator colours
 

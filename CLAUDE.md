@@ -18,7 +18,7 @@ Firmware binary (`src/main.rs`) running a cooperative super-loop on bare metal. 
 
 Module responsibilities:
 
-- `pms_parser.rs` — frame validation, resynchronization and per-frame callbacks.
+- `pms_parser.rs` — frame validation, resynchronization and per-frame callbacks. `compensate` applies the humidity correction to `pm2_5`, which the display, averages and MQTT use.
 - `pms5003.rs` — command helpers (wake / active-mode) for the PMS5003 UART protocol.
 - `pm_rolling.rs` — 1440-bucket (24 h) rolling average of PM1/PM2.5/PM10. The caller supplies monotonic minute indices. Empty slots have zero weight. Read those tests before touching the ring logic.
 - `bme280.rs` — probes both `0x76` and `0x77`, accepts only chip ID `0x60` (real BME280, not BMP280).

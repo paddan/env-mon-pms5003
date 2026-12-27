@@ -333,14 +333,18 @@ fn main() -> ! {
     let mut booting = true;
     let mut poll_bme = climate_monitor(&i2c_bus);
     loop {
+        // Before the particle frames, which need the current humidity.
+        let (latest_bme, climate_changed) = poll_bme(&mut delay, &mut stats);
+        dirty |= climate_changed;
         match pms_uart.read_buffered(&mut rx) {
             Ok(n) => {
                 let now = Instant::now();
                 let minute = now.duration_since_epoch().as_secs() / 60;
-                let bad = parser.process_chunk(&rx[..n], |reading| {
+                let bad = parser.process_chunk(&rx[..n], |mut reading| {
+                    reading.compensate(latest_bme.map(|b| b.humidity_pct_x10));
                     let avg = history.update(
                         reading.pm1_0_atm,
-                        reading.pm2_5_atm,
+                        reading.pm2_5,
                         reading.pm10_atm,
                         minute,
                     );
@@ -350,7 +354,7 @@ fn main() -> ! {
                     aqi = Some(AqiReading::from_averages(avg.pm2_5, avg.pm10));
                     dirty = true;
                     log::info!(
-                        "ATM PM1/2.5/10 raw={}/{}/{} mean={}/{}/{} ({}/1440 min) CF1={}/{}/{}",
+                        "ATM PM1/2.5/10 raw={}/{}/{} mean={}/{}/{} ({}/1440 min) CF1={}/{}/{} PM2.5 comp={}",
                         reading.pm1_0_atm,
                         reading.pm2_5_atm,
                         reading.pm10_atm,
@@ -360,7 +364,8 @@ fn main() -> ! {
                         coverage,
                         reading.pm1_0_cf1,
                         reading.pm2_5_cf1,
-                        reading.pm10_cf1
+                        reading.pm10_cf1,
+                        reading.pm2_5
                     );
                     #[cfg(wifi)]
                     {
@@ -404,8 +409,6 @@ fn main() -> ! {
             }
         }
 
-        let (latest_bme, climate_changed) = poll_bme(&mut delay, &mut stats);
-        dirty |= climate_changed;
         #[cfg(wifi)]
         if let Some(network) = network.as_mut() {
             network.poll(env_mon_pms5003::mqtt_payload::Snapshot {

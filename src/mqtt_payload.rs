@@ -92,7 +92,7 @@ pub const SENSORS: &[Sensor] = &[
         s.pms.map(|p| p.pm1_0_atm)
     )),
     sensor!("pm25", "PM2.5", Some("µg/m³"), Some("pm25"), |s| integer(
-        s.pms.map(|p| p.pm2_5_atm)
+        s.pms.map(|p| p.pm2_5)
     )),
     sensor!("pm10", "PM10", Some("µg/m³"), Some("pm10"), |s| integer(
         s.pms.map(|p| p.pm10_atm)
@@ -272,14 +272,15 @@ mod tests {
     }
 
     #[test]
-    fn current_pms_uses_atmospheric_values_and_worst_average_band() {
+    fn current_pms_uses_compensated_pm25_and_worst_average_band() {
         let pms = Pms5003Reading {
             pm1_0_cf1: 99,
             pm2_5_cf1: 99,
             pm10_cf1: 99,
             pm1_0_atm: 1,
-            pm2_5_atm: 2,
+            pm2_5_atm: 98,
             pm10_atm: 3,
+            pm2_5: 2,
             particles_0_3um: 123,
             particles_0_5um: 45,
             particles_1_0um: 0,

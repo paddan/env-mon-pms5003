@@ -15,7 +15,7 @@ Install the pinned `esp` toolchain with `espup install` and install the flasher 
 
 - `cargo build` builds debug firmware for the XIAO ESP32C6. See `README.md` for the ESP32-C3 options.
 - `cargo build --release` builds optimized firmware without flashing.
-- `./upload.sh` builds release firmware, flashes the connected board, and opens the serial monitor. Override port detection with `PORT=/dev/cu.usbmodemXXX ./upload.sh`.
+- `./upload.sh` builds release firmware with Wi-Fi (`WIFI=0` for the offline build), flashes the connected board, and opens the serial monitor. Override port detection with `PORT=/dev/cu.usbmodemXXX ./upload.sh`.
 
 ## Coding Style and Naming
 

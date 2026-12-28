@@ -52,7 +52,7 @@ must not meet the sensor's output.
 
 The board has a built-in antenna and a U.FL connector for an external 2.4 GHz
 antenna. The firmware uses the built-in one unless you flash with
-`ANTENNA=external WIFI=1 ./upload.sh`. Without an antenna in the connector that
+`ANTENNA=external ./upload.sh`. Without an antenna in the connector that
 build has very poor reception. `GPIO3` and `GPIO14` control the switch on the
 board and are not on the pin header.
 
@@ -359,7 +359,7 @@ before writing, and password input is hidden. Then build and flash as often as
 you like without entering anything again:
 
 ```bash
-WIFI=1 ./upload.sh
+./upload.sh
 ```
 
 Run the script again to change the settings. Both steps restart the board, which
@@ -439,6 +439,9 @@ afterwards. Then flash again.
 
 The script asks the connected board which chip it has and picks the matching build.
 Set `BOARD=c3` or `BOARD=c6` to skip the detection.
+
+Wi-Fi is included by default. Use `WIFI=0 ./upload.sh` for the offline firmware,
+which sends nothing to Home Assistant.
 
 ### Board checks
 

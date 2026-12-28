@@ -363,11 +363,7 @@ where
 {
     for (drawn, field, value) in [
         (&mut fields.pm1, layout::FIELD_PM1, pms.map(|p| p.pm1_0_atm)),
-        (
-            &mut fields.pm25,
-            layout::FIELD_PM25,
-            pms.map(|p| p.pm2_5_atm),
-        ),
+        (&mut fields.pm25, layout::FIELD_PM25, pms.map(|p| p.pm2_5)),
         (
             &mut fields.pm10,
             layout::FIELD_PM10,

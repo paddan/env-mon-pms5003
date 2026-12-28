@@ -116,7 +116,7 @@ must not meet the sensor's output.
 
 The board has a built-in antenna and a U.FL connector for an external 2.4 GHz
 antenna. The firmware uses the built-in one unless you flash with
-`ANTENNA=external WIFI=1 ./upload.sh`. Without an antenna in the connector that
+`ANTENNA=external ./upload.sh`. Without an antenna in the connector that
 build has very poor reception. `GPIO3` and `GPIO14` control the switch on the
 board and are not on the pin header.
 
@@ -134,15 +134,15 @@ board and are not on the pin header.
 4. Build and flash. The script detects the board:
 
    ```bash
-   WIFI=1 ./upload.sh
+   ./upload.sh
    ```
 
-| Variation                      | Command                               |
-|:-------------------------------|:--------------------------------------|
-| External antenna connected     | `ANTENNA=external WIFI=1 ./upload.sh` |
-| Board not detected as a XIAO   | `BOARD=c6 WIFI=1 ./upload.sh`         |
-| Offline, without Wi-Fi or MQTT | `./upload.sh`                         |
-| Several serial ports           | `WIFI=1 ./upload.sh PORT`             |
+| Variation                      | Command                        |
+|:-------------------------------|:-------------------------------|
+| External antenna connected     | `ANTENNA=external ./upload.sh` |
+| Board not detected as a XIAO   | `BOARD=c6 ./upload.sh`         |
+| Offline, without Wi-Fi or MQTT | `WIFI=0 ./upload.sh`           |
+| Several serial ports           | `./upload.sh PORT`             |
 
 If the computer does not find the board at all, hold `BOOT` while plugging in
 USB, release it and flash again. The startup screen shows whether the sensors,
@@ -337,10 +337,25 @@ flowchart LR
   - Signal symbol at the top right in Wi-Fi builds: white when MQTT is connected, yellow when only Wi-Fi is, red without Wi-Fi. Four bars mean -55 dBm or better, three -67, two -75
   - EU AQI arc with six equally wide bands, driven by the 24 h PM2.5/PM10 average (worst band wins). The active band is lit and the 24 h average that set it is shown below
   - Air quality label in Swedish (see [EU AQI bands](#eu-aqi-bands) below)
-  - PM1.0 / PM2.5 / PM10 (ATM, raw latest frame)
+  - PM1.0 / PM2.5 / PM10 from the latest frame. PM2.5 is humidity compensated (see [Humidity compensation](#humidity-compensation) below), PM1.0 and PM10 are the sensor's raw ATM values
   - Particle counts per 0.1 litre (0.3, 0.5 µm bins)
   - PM2.5 chart of the last 24 hours in 20-minute bars coloured by EU AQI band, with the highest bar's value below. The chart starts empty after reset
   - Temperature and humidity, colour-coded by comfort level (see [Climate indicator colours](#climate-indicator-colours) below), and pressure
+
+## Humidity compensation
+
+The PMS5003 reads high in humid air. The firmware corrects PM2.5 with the US EPA
+formula for Plantower sensors (Barkjohn et al. 2021) and the BME280's humidity:
+
+```text
+PM2.5 = 0.524 × PM2.5 (CF1) − 0.0862 × RH + 5.75    (never below 0)
+```
+
+The display, 24-hour average, AQI, chart and MQTT all use the corrected value.
+The formula covers only PM2.5, so PM1.0 and PM10 stay raw and PM1.0 can read higher
+than PM2.5. Without a current humidity reading PM2.5 falls back to the sensor's ATM
+value. The serial log shows both raw and corrected values. The formula was fitted
+to outdoor air in the USA, so treat it as an approximation indoors.
 
 ## Climate indicator colours
 
@@ -402,7 +417,7 @@ before writing, and password input is hidden. Then build and flash as often as
 you like without entering anything again:
 
 ```bash
-WIFI=1 ./upload.sh
+./upload.sh
 ```
 
 Run the script again to change the settings. Both steps restart the board, which
@@ -483,6 +498,9 @@ afterwards. Then flash again.
 The script asks the connected board which chip it has and picks the matching build.
 Set `BOARD=c3` or `BOARD=c6` to skip the detection.
 
+Wi-Fi is included by default. Use `WIFI=0 ./upload.sh` for the offline firmware,
+which sends nothing to Home Assistant.
+
 ### White display
 
 A lit but white display has power and backlight but has not understood the setup.
@@ -494,7 +512,7 @@ each wire from the module to the board with a multimeter: `CLK`, `SDI`, `RESET` 
 Then try a slower display clock:
 
 ```bash
-TFT_SLOW=1 WIFI=1 ./upload.sh
+TFT_SLOW=1 ./upload.sh
 ```
 
 If the picture appears, the wiring is right but the signals are poor. Shorten the

@@ -13,6 +13,8 @@ pub struct Pms5003Reading {
     pub pm1_0_atm: u16,
     pub pm2_5_atm: u16,
     pub pm10_atm: u16,
+    /// PM2.5 to show and average: humidity compensated once `compensate` has run.
+    pub pm2_5: u16,
     pub particles_0_3um: u16,
     pub particles_0_5um: u16,
     pub particles_1_0um: u16,
@@ -76,6 +78,17 @@ impl PmsParser {
 }
 
 impl Pms5003Reading {
+    /// US EPA correction for Plantower sensors (Barkjohn et al. 2021):
+    /// `0.524 * CF1 - 0.0862 * RH + 5.75`, never below zero. It covers PM2.5
+    /// only. Without a humidity reading the sensor's ATM value is kept.
+    pub fn compensate(&mut self, humidity_pct_x10: Option<u16>) {
+        self.pm2_5 = humidity_pct_x10.map_or(self.pm2_5_atm, |rh| {
+            // Scaled by 100 000 to keep every coefficient whole.
+            let scaled = 52_400 * i64::from(self.pm2_5_cf1) - 862 * i64::from(rh) + 575_000;
+            ((scaled.max(0) + 50_000) / 100_000) as u16
+        });
+    }
+
     fn from_frame(frame: &[u8; PMS_FRAME_SIZE]) -> Option<Self> {
         if frame[0] != PMS_START_1 || frame[1] != PMS_START_2 {
             return None;
@@ -101,6 +114,7 @@ impl Pms5003Reading {
             pm1_0_atm: read_u16_be(frame, 10),
             pm2_5_atm: read_u16_be(frame, 12),
             pm10_atm: read_u16_be(frame, 14),
+            pm2_5: read_u16_be(frame, 12),
             particles_0_3um: read_u16_be(frame, 16),
             particles_0_5um: read_u16_be(frame, 18),
             particles_1_0um: read_u16_be(frame, 20),
@@ -161,5 +175,40 @@ mod tests {
             count += 1;
         });
         assert_eq!(count, 1);
+    }
+
+    fn reading(pm2_5_cf1: u16, pm2_5_atm: u16) -> Pms5003Reading {
+        let mut frame = [0; PMS_FRAME_SIZE];
+        frame[..4].copy_from_slice(&[PMS_START_1, PMS_START_2, 0, 28]);
+        frame[6..8].copy_from_slice(&pm2_5_cf1.to_be_bytes());
+        frame[12..14].copy_from_slice(&pm2_5_atm.to_be_bytes());
+        let sum: u16 = frame[..30].iter().map(|&b| u16::from(b)).sum();
+        frame[30..].copy_from_slice(&sum.to_be_bytes());
+        Pms5003Reading::from_frame(&frame).unwrap()
+    }
+
+    #[test]
+    fn humidity_compensation_follows_the_epa_formula_on_cf1() {
+        // (CF1, RH in tenths of a percent, expected µg/m³)
+        for (cf1, rh, expected) in [
+            (0, 400, 2),
+            (20, 500, 12),
+            (20, 800, 9),
+            (100, 500, 54),
+            (0, 1000, 0),
+            (u16::MAX, 0, 34346),
+        ] {
+            let mut r = reading(cf1, 7);
+            r.compensate(Some(rh));
+            assert_eq!(r.pm2_5, expected, "CF1={cf1} RH={rh}");
+            assert_eq!((r.pm2_5_cf1, r.pm2_5_atm), (cf1, 7));
+        }
+    }
+
+    #[test]
+    fn missing_humidity_leaves_the_atmospheric_value() {
+        let mut r = reading(30, 25);
+        r.compensate(None);
+        assert_eq!(r.pm2_5, 25);
     }
 }

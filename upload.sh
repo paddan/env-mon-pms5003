@@ -79,7 +79,8 @@ FEATURES="$CHIP"
 BIN="target/${TARGET}/release/env-mon-pms5003"
 BUILD=(cargo build --release --locked --target "$TARGET" --no-default-features)
 
-if [[ "${WIFI:-0}" == 1 ]]; then
+# WIFI=0 builds the offline firmware, which never connects to Home Assistant.
+if [[ "${WIFI:-1}" == 1 ]]; then
   if [[ "${ANTENNA:-internal}" == external ]]; then
     if [[ "$BOARD" != c6 ]]; then
       echo "ANTENNA=external requires the XIAO ESP32C6." >&2
@@ -89,6 +90,9 @@ if [[ "${WIFI:-0}" == 1 ]]; then
   fi
   BUILD+=(--manifest-path wifi/Cargo.toml)
   BIN="wifi/$BIN"
+  echo "Firmware: Wi-Fi"
+else
+  echo "Firmware: offline, without Wi-Fi"
 fi
 "${BUILD[@]}" --features "$FEATURES"
 espflash flash --monitor --chip "$CHIP" --port "$PORT" "$BIN"

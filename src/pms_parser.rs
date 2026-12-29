@@ -80,9 +80,11 @@ impl PmsParser {
 impl Pms5003Reading {
     /// US EPA correction for Plantower sensors (Barkjohn et al. 2021):
     /// `0.524 * CF1 - 0.0862 * RH + 5.75`, never below zero. It covers PM2.5
-    /// only. Without a humidity reading the sensor's ATM value is kept.
+    /// only. The sensor's ATM value is kept without a humidity reading, and when
+    /// CF1 is zero, since the constant would otherwise show about 3 in clean air.
     pub fn compensate(&mut self, humidity_pct_x10: Option<u16>) {
-        self.pm2_5 = humidity_pct_x10.map_or(self.pm2_5_atm, |rh| {
+        let humidity = humidity_pct_x10.filter(|_| self.pm2_5_cf1 > 0);
+        self.pm2_5 = humidity.map_or(self.pm2_5_atm, |rh| {
             // Scaled by 100 000 to keep every coefficient whole.
             let scaled = 52_400 * i64::from(self.pm2_5_cf1) - 862 * i64::from(rh) + 575_000;
             ((scaled.max(0) + 50_000) / 100_000) as u16
@@ -191,17 +193,26 @@ mod tests {
     fn humidity_compensation_follows_the_epa_formula_on_cf1() {
         // (CF1, RH in tenths of a percent, expected µg/m³)
         for (cf1, rh, expected) in [
-            (0, 400, 2),
+            (1, 400, 3),
             (20, 500, 12),
             (20, 800, 9),
             (100, 500, 54),
-            (0, 1000, 0),
+            (1, 1000, 0),
             (u16::MAX, 0, 34346),
         ] {
             let mut r = reading(cf1, 7);
             r.compensate(Some(rh));
             assert_eq!(r.pm2_5, expected, "CF1={cf1} RH={rh}");
             assert_eq!((r.pm2_5_cf1, r.pm2_5_atm), (cf1, 7));
+        }
+    }
+
+    #[test]
+    fn zero_from_the_sensor_is_not_compensated() {
+        for rh in [0, 276, 1000] {
+            let mut r = reading(0, 0);
+            r.compensate(Some(rh));
+            assert_eq!(r.pm2_5, 0, "RH={rh}");
         }
     }
 

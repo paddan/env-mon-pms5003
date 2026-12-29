@@ -354,7 +354,9 @@ PM2.5 = 0.524 × PM2.5 (CF1) − 0.0862 × RH + 5.75    (never below 0)
 The display, 24-hour average, AQI, chart and MQTT all use the corrected value.
 The formula covers only PM2.5, so PM1.0 and PM10 stay raw and PM1.0 can read higher
 than PM2.5. Without a current humidity reading PM2.5 falls back to the sensor's ATM
-value. The serial log shows both raw and corrected values. The formula was fitted
+value. It also does so when the sensor reports 0, because the constant in the formula
+would otherwise show about 3 µg/m³ in clean air. The value therefore steps from 0 to
+about 3–4 at normal indoor humidity. The serial log shows both raw and corrected values. The formula was fitted
 to outdoor air in the USA, so treat it as an approximation indoors.
 
 ## Climate indicator colours
